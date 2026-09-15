@@ -8,11 +8,13 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -23,10 +25,12 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.leowalk.LyricFocus.lyric.AiLyricTranslator
 import com.leowalk.LyricFocus.lyric.LocalLrcBootstrap
+import com.leowalk.LyricFocus.lyric.LyriconCacheCleaner
 import com.leowalk.LyricFocus.service.LyricService
 import com.leowalk.LyricFocus.service.MusicMonitorService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.withContext
 
 class LyricSourceActivity : AppCompatActivity() {
 
@@ -374,7 +378,8 @@ class LyricSourceActivity : AppCompatActivity() {
         val warnings = listOf(
             "· 经 LyricProvider（LSPosed）一次加载完整歌词，含原文+翻译",
             "· 支持多行模式、翻译互换、万象息屏等完整功能",
-            "· 需在模块作用域勾选对应音乐 App"
+            "· 需在模块作用域勾选对应音乐 App",
+            "· 新歌曾无歌词时可能缓存空结果，之后有歌词也不更新，可清除缓存"
         )
         for (line in warnings) {
             target.addView(TextView(ctx).apply {
@@ -386,8 +391,54 @@ class LyricSourceActivity : AppCompatActivity() {
                 ).apply { bottomMargin = dpToPx(2) }
             })
         }
+        target.addView(
+            MaterialButton(
+                android.view.ContextThemeWrapper(
+                    ctx,
+                    com.google.android.material.R.style.Widget_Material3_Button_TonalButton
+                )
+            ).apply {
+                text = "清除歌词缓存"
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dpToPx(8) }
+                setOnClickListener { confirmClearLyriconCache() }
+            }
+        )
         if (parent == null) {
             llLyricSourceItems.addView(target)
+        }
+    }
+
+    private fun confirmClearLyriconCache() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("清除歌词缓存")
+            .setMessage(
+                "将清除 LyricProvider 写入各音乐 App 的歌词磁盘缓存，例如：\n" +
+                    "· 网易云 / 荣耀云音乐：Android/data/…/files/LyriconDownload\n" +
+                    "· QQ 音乐 / HD / 波点：应用私有 files/lyricon\n" +
+                    "· Spotify：应用私有 cache/lyricon\n\n" +
+                    "删除其他应用私有目录通常需要 Root。清除后重新播放即可重新拉取歌词。"
+            )
+            .setPositiveButton("清除") { _, _ -> clearLyriconCache() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun clearLyriconCache() {
+        val progress = Toast.makeText(this, "正在清除…", Toast.LENGTH_SHORT)
+        progress.show()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { LyriconCacheCleaner.clearAll() }
+            progress.cancel()
+            val message = when {
+                result.error != null -> "清除失败：${result.error}"
+                result.needRoot -> "需要 Root 权限才能清除其他应用的歌词缓存"
+                result.clearedCount == 0 -> "未找到可清除的歌词缓存"
+                else -> "已清除 ${result.clearedCount} 处缓存，请重新播放歌曲"
+            }
+            Toast.makeText(this@LyricSourceActivity, message, Toast.LENGTH_LONG).show()
         }
     }
 
