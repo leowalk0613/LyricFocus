@@ -20,8 +20,8 @@ android {
         applicationId "com.leowalk.LyricFocus"
         minSdk 31
         targetSdk 34
-        versionCode 35
-        versionName "1.9.3(OS4)"
+        versionCode 36
+        versionName "1.9.4(OS4)"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
