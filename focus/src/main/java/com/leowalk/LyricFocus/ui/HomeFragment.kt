@@ -32,9 +32,9 @@ import com.leowalk.LyricFocus.util.UpdateChecker
 
 class HomeFragment : Fragment(R.layout.fragment_home) {
 
-    private lateinit var switchFocusLyric: MaterialSwitch
-    private lateinit var switchCustomAodLayout: MaterialSwitch
-    private lateinit var switchAodchange: MaterialSwitch
+    private lateinit var rgPlayMode: com.google.android.material.button.MaterialButtonToggleGroup
+    private lateinit var tvPlayModeDesc: TextView
+    private var bindingPlayMode = false
     private lateinit var switchAppWhitelist: MaterialSwitch
     private lateinit var switchHideDesktopIcon: MaterialSwitch
     private lateinit var btnManageWhitelist: MaterialButton
@@ -107,6 +107,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     override fun onResume() {
         super.onResume()
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title =
+            getString(R.string.app_name)
         bindSyncAdvanceSlider(FocusPreferences.getSyncAdvanceMs(requireContext()))
         updateWhitelistUi()
         updateLyricSourceUi()
@@ -124,9 +126,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun initViews(view: View) {
-        switchFocusLyric = view.findViewById(R.id.switch_focus_lyric)
-        switchCustomAodLayout = view.findViewById(R.id.switch_custom_aod_layout)
-        switchAodchange = view.findViewById(R.id.switch_aodchange)
+        rgPlayMode = view.findViewById(R.id.rg_play_mode)
+        tvPlayModeDesc = view.findViewById(R.id.tv_play_mode_desc)
+        rgPlayMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) applyPlayMode(checkedId)
+        }
         switchAppWhitelist = view.findViewById(R.id.switch_app_whitelist)
         switchHideDesktopIcon = view.findViewById(R.id.switch_hide_desktop_icon)
         btnManageWhitelist = view.findViewById(R.id.btn_manage_whitelist)
@@ -139,56 +143,86 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         tvStatusAodMode = view.findViewById(R.id.tv_status_aod_mode)
         tvStatusSongInfo = view.findViewById(R.id.tv_status_song_info)
         tvStatusLyricSource = view.findViewById(R.id.tv_status_lyric_source)
-        ivNotificationPermission = view.findViewById(R.id.iv_notification_permission_status)
-        ivPostNotificationPermission = view.findViewById(R.id.iv_post_notification_permission_status)
-        btnGrantNotification = view.findViewById(R.id.btn_grant_notification)
-        btnGrantPostNotification = view.findViewById(R.id.btn_grant_post_notification)
-        ivRootPermission = view.findViewById(R.id.iv_root_permission_status)
-        ivAppListPermission = view.findViewById(R.id.iv_app_list_permission_status)
-        ivAutostartPermission = view.findViewById(R.id.iv_autostart_permission_status)
-        ivBatteryPermission = view.findViewById(R.id.iv_battery_permission_status)
-        btnGrantAppList = view.findViewById(R.id.btn_grant_app_list)
-        btnGrantAutostart = view.findViewById(R.id.btn_grant_autostart)
-        btnGrantBattery = view.findViewById(R.id.btn_grant_battery)
+        view.findViewById<View>(R.id.entry_permissions).setOnClickListener { openPermissions() }
         view.findViewById<ImageButton>(R.id.btn_usage_help).setOnClickListener {
             showUsageHelpDialog()
         }
         btnUsageHelp = view.findViewById(R.id.btn_usage_help)
 
         val ctx = requireContext()
-        switchFocusLyric.isChecked = FocusPreferences.isFocusEnabled(ctx)
-        switchCustomAodLayout.isChecked = FocusPreferences.isCustomAodLayout(ctx)
-        switchAodchange.isChecked = FocusPreferences.isAodchangeEnabled(ctx)
         switchAppWhitelist.isChecked = FocusPreferences.isAppWhitelistEnabled(ctx)
         switchHideDesktopIcon.isChecked = FocusPreferences.isHideDesktopIcon(ctx)
+        bindPlayMode()
         updateWhitelistUi()
         bindSyncAdvanceSlider(FocusPreferences.getSyncAdvanceMs(ctx))
         updateLyricSourceUi()
     }
 
-    private fun bindSyncAdvanceSlider(advanceMs: Long) {
-        isSyncAdvanceSliderUpdating = true
+    /** 播放方式单选：关闭 / 焦点通知 / 万象息屏 / 外部渲染，写回原来三个 prefs 键。 */
+    private fun openPermissions() {
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title = "权限与兼容"
+        parentFragmentManager.beginTransaction()
+            .replace(R.id.nav_host_fragment, PermissionsFragment())
+            .addToBackStack("permissions")
+            .commit()
+    }
+
+    private fun bindPlayMode() {
+        val ctx = requireContext()
+        val id = when {
+            !FocusPreferences.isFocusEnabled(ctx) -> R.id.mode_off
+            FocusPreferences.isAodchangeEnabled(ctx) -> R.id.mode_external
+            FocusPreferences.isCustomAodLayout(ctx) -> R.id.mode_aod
+            else -> R.id.mode_focus
+        }
+        bindingPlayMode = true
+        if (rgPlayMode.checkedButtonId != id) {
+            rgPlayMode.clearChecked()
+            rgPlayMode.check(id)
+        }
+        bindingPlayMode = false
+        tvPlayModeDesc.text = when (id) {
+            R.id.mode_off -> "不显示歌词，模块不注入任何 hook"
+            R.id.mode_aod -> "使用万象/自定义息屏布局，可显示完整歌词与歌名"
+            R.id.mode_external -> "只推送歌词，焦点通知不再显示；兼容 aodchange 等外部渲染模块"
+            else -> "锁屏、息屏与通知中心显示歌词（SystemUI miui.focus）"
+        }
+    }
+
+    private fun applyPlayMode(checkedId: Int) {
+        if (bindingPlayMode) return
+        val ctx = requireContext()
+        when (checkedId) {
+            R.id.mode_off -> FocusPreferences.setFocusEnabled(ctx, false)
+            R.id.mode_focus -> {
+                FocusPreferences.setFocusEnabled(ctx, true)
+                FocusPreferences.setCustomAodLayout(ctx, false)
+                FocusPreferences.setAodchangeEnabled(ctx, false)
+            }
+            R.id.mode_aod -> {
+                FocusPreferences.setFocusEnabled(ctx, true)
+                FocusPreferences.setCustomAodLayout(ctx, true)
+                FocusPreferences.setAodchangeEnabled(ctx, false)
+                FocusPreferences.setMultiLineLyrics(ctx, false)
+            }
+            R.id.mode_external -> {
+                FocusPreferences.setFocusEnabled(ctx, true)
+                FocusPreferences.setAodchangeEnabled(ctx, true)
+            }
+        }
+        FocusPreferences.notifyStyleSettingsChanged(ctx)
+        bindPlayMode()
+        updateStatus()
+        broadcastSettingsChanged()
+    }
+
+    private fun bindSyncAdvanceSlider(advanceMs: Long) {        isSyncAdvanceSliderUpdating = true
         sliderSyncAdvance.value = advanceMs.toFloat()
         tvSyncAdvanceValue.text = FocusPreferences.formatSyncAdvanceLabel(advanceMs)
         isSyncAdvanceSliderUpdating = false
     }
 
     private fun setupListeners() {
-        switchFocusLyric.setOnCheckedChangeListener { _, checked ->
-            FocusPreferences.setFocusEnabled(requireContext(), checked)
-            broadcastSettingsChanged()
-        }
-        switchCustomAodLayout.setOnCheckedChangeListener { _, checked ->
-            FocusPreferences.setCustomAodLayout(requireContext(), checked)
-            FocusPreferences.notifyStyleSettingsChanged(requireContext())
-            broadcastSettingsChanged()
-        }
-        switchAodchange.setOnCheckedChangeListener { _, checked ->
-            FocusPreferences.setAodchangeEnabled(requireContext(), checked)
-            FocusPreferences.notifyStyleSettingsChanged(requireContext())
-            broadcastSettingsChanged()
-            updateStatus()
-        }
         switchAppWhitelist.setOnCheckedChangeListener { _, checked ->
             val ctx = requireContext()
             FocusPreferences.setAppWhitelistEnabled(ctx, checked)
@@ -207,30 +241,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
         btnManageLyricSource.setOnClickListener {
             startActivity(Intent(requireContext(), com.leowalk.LyricFocus.LyricSourceActivity::class.java))
-        }
-        btnGrantNotification.setOnClickListener {
-            openNotificationAccessSettings()
-        }
-        btnGrantPostNotification.setOnClickListener {
-            val ctx = requireContext()
-            if (NotificationPermissionHelper.needsPostNotificationsPermission()) {
-                if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-                    maybeShowPostNotificationSettingsDialog()
-                } else {
-                    requestPostNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            } else {
-                NotificationPermissionHelper.openAppNotificationSettings(ctx)
-            }
-        }
-        btnGrantAppList.setOnClickListener {
-            InstalledAppsHelper.openAppListPermissionSettings(requireContext())
-        }
-        btnGrantAutostart.setOnClickListener {
-            AutostartHelper.openAutostartSettings(requireContext())
-        }
-        btnGrantBattery.setOnClickListener {
-            openBatteryOptimizationSettings()
         }
         sliderSyncAdvance.addOnChangeListener { _, value, fromUser ->
             if (!fromUser || isSyncAdvanceSliderUpdating) return@addOnChangeListener
@@ -305,9 +315,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             val dimmed = FocusPreferences.isAodchangeEnabled(requireContext())
             if (dimmed == aodchangeDimmed) return
             aodchangeDimmed = dimmed
-            val views = listOf(
-                switchFocusLyric, switchCustomAodLayout, switchAppWhitelist,
-                btnManageWhitelist, sliderSyncAdvance
+            val views = listOf<View>(
+                switchAppWhitelist, btnManageWhitelist, sliderSyncAdvance
             )
             for (v in views) {
                 v.isEnabled = !dimmed
@@ -326,27 +335,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
         applyAodchangeDim()
 
-        setPermissionStatusIcon(ivNotificationPermission, granted = hasNotificationPermission)
-        setPermissionStatusIcon(
-            ivPostNotificationPermission,
-            granted = !NotificationPermissionHelper.needsPostNotificationsPermission() ||
-                hasPostNotificationPermission
-        )
-
-        refreshRootPermissionStatus()
-
-        setPermissionStatusIcon(
-            ivAppListPermission,
-            granted = !InstalledAppsHelper.hasLimitedPackageVisibility(ctx)
-        )
-        setPermissionStatusIcon(
-            ivAutostartPermission,
-            granted = AutostartHelper.isAutostartEnabled(ctx)
-        )
-        setPermissionStatusIcon(
-            ivBatteryPermission,
-            granted = isIgnoringBatteryOptimizations(ctx)
-        )
+        view?.findViewById<TextView>(R.id.tv_permissions_summary)?.text = "6 项"
 
         tvServiceStatus.text = if (running) "运行中" else "未运行"
         if (running) {
@@ -407,6 +396,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             LyricService.start(ctx)
             startMusicMonitorService()
         }
+        bindPlayMode()
     }
 
     private fun refreshRootPermissionStatus() {

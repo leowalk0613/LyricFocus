@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/style_multi_content"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="多行模式独立控制锁屏焦点的行数、高度与字号，开启后原「歌词字号 / 行数 / 仅显示第一行」由这里接管。"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/multi_line_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="多行模式" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="按所选行数一页刷新锁屏焦点；统一字号。有翻译时原文与翻译交错填满行数（翻译更淡）" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                                </LinearLayout>
+
+                                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_multi_line_lyrics" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"/>
+
+                            </LinearLayout>
+
+                            <LinearLayout android:id="@+id/multi_line_height_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical" android:visibility="gone">
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="通知高度" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                                    <TextView android:id="@+id/multi_line_height_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorPrimary"/>
+
+                                </LinearLayout>
+
+                                <com.google.android.material.slider.Slider android:id="@+id/slider_multi_line_height" android:layout_width="match_parent" android:layout_height="wrap_content" android:stepSize="10" android:value="400" android:valueFrom="200" android:valueTo="450"/>
+
+                            </LinearLayout>
+
+                            <LinearLayout android:id="@+id/multi_line_line_spacing_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical" android:visibility="gone">
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="行距" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                                    <TextView android:id="@+id/multi_line_line_spacing_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorPrimary"/>
+
+                                </LinearLayout>
+
+                                <com.google.android.material.slider.Slider android:id="@+id/slider_multi_line_line_spacing" android:layout_width="match_parent" android:layout_height="wrap_content" android:stepSize="5" android:value="50" android:valueFrom="0" android:valueTo="100"/>
+
+                            </LinearLayout>
+
+                            <LinearLayout android:id="@+id/multi_line_translation_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+
+                                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="显示翻译歌词" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="有翻译时原文与翻译交错填满所选行数（同字号、翻译更淡）；关闭后只显示原文" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                                </LinearLayout>
+
+                                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_multi_line_show_translation" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"/>
+
+                            </LinearLayout>
+
+                            <LinearLayout android:id="@+id/multi_line_current_translation_only_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+
+                                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="仅当前行显示翻译" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="开启后仅在当前歌词下方显示翻译（第二行），后续行只显示原文" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                                </LinearLayout>
+
+                                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_multi_line_current_translation_only" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"/>
+
+                            </LinearLayout>
+
+                            <LinearLayout android:id="@+id/aod_multi_line_only_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+
+                                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="仅 AOD 显示多行" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="锁屏使用双行歌词，AOD 息屏时显示多行歌词" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                                </LinearLayout>
+
+                                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_aod_multi_line_only" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"/>
+
+                            </LinearLayout>
+
+                            <LinearLayout android:id="@+id/multi_line_text_size_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical" android:visibility="gone">
+
+                                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="多行字号" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                                    <TextView android:id="@+id/multi_line_text_size_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorPrimary"/>
+
+                                </LinearLayout>
+
+                                <com.google.android.material.slider.Slider android:id="@+id/slider_multi_line_text_size" android:layout_width="match_parent" android:layout_height="wrap_content" android:stepSize="1" android:value="14" android:valueFrom="15" android:valueTo="32"/>
+
+                            </LinearLayout>
+
+                        </LinearLayout>
+
+                
+
+    </LinearLayout>
+
+</androidx.core.widget.NestedScrollView>

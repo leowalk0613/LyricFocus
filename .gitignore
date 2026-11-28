@@ -47,3 +47,14 @@ testdata/
 
 # HyperOS4 反编译分析产物（临时工作文件，不入库）
 analysis/
+
+# 本机工具配置（gh CLI 登录态等，不入库）
+.gh/
+
+# 本机构建缓存 / SDK 副本（沙箱内构建用，不入库）
+.gradle-home2/
+.gradle2/
+.build2/
+.sdk2/
+.android2/
+.kotlin2/

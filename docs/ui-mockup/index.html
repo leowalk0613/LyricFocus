@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LyricFocus · 新版 UI 全量原型</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="topbar" id="topbar">
+    <div style="width:38px;flex:0 0 auto"></div>
+    <div class="t-title" id="topTitle"></div>
+    <div class="iconbtn" id="restartBtn" data-act="dialog:restart" title="重启系统界面">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>
+      </svg>
+    </div>
+    <div class="iconbtn" id="updateBtn" data-act="dialog:update" title="版本与更新">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M5 20h14"/>
+      </svg>
+    </div>
+  </div>
+  <div class="content" id="content"></div>
+  <div class="tabbar" id="tabbar"></div>
+  <div class="home-ind"></div>
+  <div class="panel" id="panel">
+    <div class="panel-head">
+      <div class="iconbtn" data-act="back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </div>
+      <div class="pt" id="panelTitle"></div>
+    </div>
+    <div class="panel-body" id="panelBody"></div>
+  </div>
+</div>
+<div class="hint">完整交互原型：<br>欢迎引导 → 主页 → 样式 → 歌词源 → 白名单 → 权限 → 更多。<br>数据只在内存，刷新即重置。</div>
+<script src="app.js"></script>
+</body>
+</html>
