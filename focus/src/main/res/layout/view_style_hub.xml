@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding='utf-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/style_hub" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginBottom="12dp">
+
+    <TextView android:id="@+id/tv_style_hub_summary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" app:cardBackgroundColor="?attr/colorSurfaceContainerLow" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingVertical="4dp">
+
+            <LinearLayout android:id="@+id/hub_common" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="焦点通知与锁屏" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="颜色、字号、排版、行数、翻译显示" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                </LinearLayout>
+
+                <TextView android:id="@+id/hub_common_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:contentDescription="@null" android:rotation="-90" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
+
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/hub_lock" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="焦点通知与锁屏" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="颜色、字号、排版、行数、翻译显示" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                </LinearLayout>
+
+                <TextView android:id="@+id/hub_lock_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:contentDescription="@null" android:rotation="-90" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
+
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/hub_multi" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="多行模式" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="独立一页：通知高度、行距、字号、翻译" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                </LinearLayout>
+
+                <TextView android:id="@+id/hub_multi_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:contentDescription="@null" android:rotation="-90" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
+
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/hub_aod" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="万象息屏" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="宽度、歌名、标题图标、行数、颜色" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                </LinearLayout>
+
+                <TextView android:id="@+id/hub_aod_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:contentDescription="@null" android:rotation="-90" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </com.google.android.material.card.MaterialCardView>
+
+</LinearLayout>

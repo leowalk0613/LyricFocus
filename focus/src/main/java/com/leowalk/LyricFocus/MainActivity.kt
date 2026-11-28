@@ -26,14 +26,15 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.leowalk.LyricFocus.ui.AboutFragment
 import com.leowalk.LyricFocus.ui.HomeFragment
-import com.leowalk.LyricFocus.ui.StyleSettingsFragment
+import com.leowalk.LyricFocus.ui.StyleHubFragment
 import com.leowalk.LyricFocus.util.RootHelper
 import com.leowalk.LyricFocus.util.UpdateChecker
 
 class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
 
     private lateinit var toolbar: MaterialToolbar
-    private lateinit var bottomNav: BottomNavigationView
+    private lateinit var navItems: android.widget.LinearLayout
+    private var currentTab = 0
     private var isCheckingRoot = false
     private var hasRootAccess = false
     private var pendingUpdateInfo: UpdateChecker.UpdateInfo? = null
@@ -53,21 +54,30 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
         toolbar = findViewById(R.id.toolbar)
-        bottomNav = findViewById(R.id.bottom_navigation)
+        navItems = findViewById(R.id.nav_items)
         setSupportActionBar(toolbar)
         setupWindowInsets()
 
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> showFragment(HomeFragment(), getString(R.string.app_name))
-                R.id.nav_style -> showFragment(StyleSettingsFragment(), "样式设置")
-                R.id.nav_about -> showFragment(AboutFragment(), "关于")
-                else -> false
-            }
-        }
+        supportFragmentManager.registerFragmentLifecycleCallbacks(
+            object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+                override fun onFragmentViewCreated(
+                    fm: androidx.fragment.app.FragmentManager,
+                    f: Fragment,
+                    v: android.view.View,
+                    savedInstanceState: Bundle?
+                ) {
+                    v.post { padScrollForNav(v) }
+                }
+            },
+            true
+        )
+
+        setupNavItems()
 
         if (savedInstanceState == null) {
-            bottomNav.selectedItemId = R.id.nav_home
+            selectTab(0)
+        } else {
+            selectTab(currentTab)
         }
     }
 
@@ -88,6 +98,10 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
+            android.R.id.home -> {
+                supportFragmentManager.popBackStack()
+                true
+            }
             R.id.action_restart_systemui -> {
                 mainHandler.postDelayed({
                     if (!isFinishing && !isDestroyed) confirmRestartSystemUi()
@@ -139,24 +153,98 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         val navHost = findViewById<android.view.View>(R.id.nav_host_fragment)
         ViewCompat.setOnApplyWindowInsetsListener(navHost) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val bottomPad = bottomNav.height.takeIf { it > 0 }
-                ?: (56 * resources.displayMetrics.density).toInt()
-            view.setPadding(
-                view.paddingLeft,
-                view.paddingTop,
-                view.paddingRight,
-                bottomPad + bars.bottom
-            )
-            insets
-        }
-        bottomNav.post { ViewCompat.requestApplyInsets(navHost) }
-
-        ViewCompat.setOnApplyWindowInsetsListener(bottomNav) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            // 悬浮底栏：内容延伸到胶囊下方，只留系统手势区
             view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, bars.bottom)
             insets
         }
+        findViewById<android.view.View>(R.id.bottom_nav_wrap).post { ViewCompat.requestApplyInsets(navHost) }
+
+        val navWrap = findViewById<android.view.View>(R.id.bottom_nav_wrap)
+        ViewCompat.setOnApplyWindowInsetsListener(navWrap) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val lp = view.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            lp.bottomMargin = dpInt(16) + bars.bottom
+            view.layoutParams = lp
+            insets
+        }
     }
+
+    /** 悬浮胶囊会盖住内容：给滚动区补底部留白，滚到底也能露出最后一项。 */
+    private fun padScrollForNav(root: android.view.View) {
+        val sv = findScrollable(root) as? androidx.core.widget.NestedScrollView ?: return
+        val card = findViewById<android.view.View>(R.id.bottom_nav_card) ?: return
+        val barH = card.height.takeIf { it > 0 } ?: dpInt(56)
+        sv.clipToPadding = false
+        sv.setPadding(sv.paddingLeft, sv.paddingTop, sv.paddingRight, barH + dpInt(40))
+    }
+
+    private fun findScrollable(v: android.view.View): android.view.View? {
+        if (v is androidx.core.widget.NestedScrollView || v is androidx.recyclerview.widget.RecyclerView) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) {
+                findScrollable(v.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+
+    /* ---------------- 自绘底栏（HyperLight 式） ---------------- */
+
+    private val navItemIcons = intArrayOf(R.drawable.ic_home, R.drawable.ic_palette, R.drawable.ic_info)
+
+    private fun setupNavItems() {
+        navItems.removeAllViews()
+        for (i in navItemIcons.indices) {
+            val holder = android.widget.FrameLayout(this).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(dpInt(64), dpInt(48))
+                isClickable = true
+                isFocusable = true
+            }
+            val indicator = android.view.View(this).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(dpInt(34), dpInt(32), android.view.Gravity.CENTER)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dpInt(16).toFloat()
+                    setColor(com.google.android.material.color.MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorSecondaryContainer, 0))
+                }
+                visibility = android.view.View.INVISIBLE
+            }
+            val icon = android.widget.ImageView(this).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(dpInt(22), dpInt(22), android.view.Gravity.CENTER)
+                setImageResource(navItemIcons[i])
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }
+            holder.addView(indicator)
+            holder.addView(icon)
+            holder.setOnClickListener { selectTab(i) }
+            navItems.addView(holder)
+        }
+    }
+
+    private fun selectTab(index: Int) {
+        currentTab = index
+        val onColor = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSecondaryContainer, 0
+        )
+        val offColor = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0
+        )
+        for (i in 0 until navItems.childCount) {
+            val holder = navItems.getChildAt(i) as android.view.ViewGroup
+            val indicator = holder.getChildAt(0)
+            val icon = holder.getChildAt(1) as android.widget.ImageView
+            val selected = i == currentTab
+            indicator.visibility = if (selected) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            icon.imageTintList = android.content.res.ColorStateList.valueOf(if (selected) onColor else offColor)
+        }
+        when (index) {
+            0 -> showFragment(HomeFragment(), getString(R.string.app_name))
+            1 -> showFragment(StyleHubFragment(), "样式")
+            else -> showFragment(AboutFragment(), "关于")
+        }
+    }
+
+    private fun dpInt(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun checkRootAccessAsync() {
         if (isCheckingRoot) return

@@ -147,49 +147,14 @@ object HyperFocusLyricStyle {
         val colorPrimary: Int
         val colorSecondary: Int
         var backgroundColor: Int?
+        val albumText = (monetEnabled && !FocusStyleSnapshot.monetBgOnly) || textExtractionEnabled
         when {
-            monetEnabled && !FocusStyleSnapshot.monetBgOnly && colorModeEnabled && extractedTextColor != null && extractedBgColor != null -> {
-                colorPrimary = AlbumColorExtractor.ensureContrastColorful(extractedTextColor, extractedBgColor)
-                val accent = extractedAccentColor ?: extractedTextColor
-                colorSecondary = AlbumColorExtractor.ensureContrastColorful(
-                    AlbumColorExtractor.blendSecondary(accent, extractedBgColor),
-                    extractedBgColor, 2.5
-                )
-                backgroundColor = extractedBgColor
-            }
-            monetEnabled && !FocusStyleSnapshot.monetBgOnly && extractedTextColor != null && extractedBgColor != null -> {
+            // 文字跟随封面：当前行用主色，第二行用第二色
+            albumText && extractedTextColor != null -> {
                 colorPrimary = extractedTextColor
-                colorSecondary = AlbumColorExtractor.ensureContrast(
-                    AlbumColorExtractor.blendSecondary(extractedTextColor, extractedBgColor),
-                    extractedBgColor, 3.0
-                )
-                backgroundColor = extractedBgColor
-            }
-            textExtractionEnabled && colorModeEnabled && extractedTextColor != null && extractedAccentColor != null -> {
-                val bg = when (background) {
-                    FocusPreferences.BACKGROUND_BLACK -> Color.BLACK
-                    FocusPreferences.BACKGROUND_WHITE -> Color.WHITE
-                    else -> Color.BLACK
-                }
-                colorPrimary = AlbumColorExtractor.ensureContrastColorful(extractedTextColor, bg)
-                colorSecondary = AlbumColorExtractor.ensureContrastColorful(
-                    AlbumColorExtractor.blendSecondary(extractedAccentColor, bg),
-                    bg, 2.5
-                )
-                backgroundColor = when (background) {
-                    FocusPreferences.BACKGROUND_BLACK -> Color.BLACK
-                    FocusPreferences.BACKGROUND_WHITE -> Color.WHITE
-                    else -> null
-                }
-            }
-            textExtractionEnabled && extractedTextColor != null -> {
-                val (primary, secondary) = AlbumColorExtractor.resolveTextColors(
-                    accent = extractedTextColor,
-                    backgroundEstimate = extractedBgColor ?: Color.GRAY,
-                    backgroundMode = background
-                )
-                colorPrimary = primary
-                colorSecondary = secondary
+                colorSecondary = extractedAccentColor?.let {
+                    AlbumColorExtractor.ensureContrast(it, Color.BLACK, 2.5)
+                } ?: COLOR_LYRIC_SECONDARY
                 backgroundColor = when (background) {
                     FocusPreferences.BACKGROUND_BLACK -> Color.BLACK
                     FocusPreferences.BACKGROUND_WHITE -> Color.WHITE
@@ -1012,7 +977,8 @@ object HyperFocusLyricStyle {
             safeSetViewVisibility(views, R.id.focus_lyric_bg, View.VISIBLE)
             safeSetImageViewBitmap(views, R.id.focus_lyric_bg, solidColorBitmap(bg))
         } else {
-            safeSetViewVisibility(views, R.id.focus_lyric_bg, View.GONE)
+            // 默认：不给背景涂色，保留布局自带的原始背景（等同于不改颜色）
+            safeSetViewVisibility(views, R.id.focus_lyric_bg, View.VISIBLE)
         }
 
         when {
@@ -1438,27 +1404,32 @@ object HyperFocusLyricStyle {
         val currentOnly = multiLine.currentTranslationOnly
         val rawLines = multiLine.lines
         val visibleCount = multiLine.visibleCount.coerceIn(4, MULTI_LINE_MAX_SLOTS)
-        val displayLines = if (interleaved && FocusStyleSnapshot.swapLyricTranslation) {
-            // 每对内互换：偶数槽显示翻译（主色），奇数槽显示原文（淡色）
+        val swap = FocusStyleSnapshot.swapLyricTranslation
+
+        // raw 按 [原文A, 翻译A, 原文B, 翻译B, …] 成对组织。
+        // 缺原文或缺翻译时，另一行顶替同一句文字，避免出现空行。
+        fun pairText(pair: Int, wantTranslation: Boolean): String {
+            val original = rawLines.getOrNull(pair * 2).orEmpty()
+            val translation = rawLines.getOrNull(pair * 2 + 1).orEmpty()
+            val effectiveOriginal = original.ifBlank { translation }
+            val effectiveTranslation = translation.ifBlank { original }
+            return if (wantTranslation) effectiveTranslation else effectiveOriginal
+        }
+
+        val displayLines = if (currentOnly) {
+            // 每句只占一行：互换开取翻译，互换关取原文
             List(MULTI_LINE_MAX_SLOTS) { i ->
-                if (i >= visibleCount) return@List ""
-                val pair = i / 2
-                val partner = if (i % 2 == 0) pair * 2 + 1 else pair * 2
-                rawLines.getOrNull(partner).orEmpty()
-            }
-        } else if (currentOnly && FocusStyleSnapshot.swapLyricTranslation) {
-            // 仅当前行翻译：互换前两槽，其余原文不动
-            List(MULTI_LINE_MAX_SLOTS) { i ->
-                if (i >= visibleCount) return@List ""
-                when (i) {
-                    0 -> rawLines.getOrNull(1).orEmpty().ifBlank { rawLines.getOrNull(0).orEmpty() }
-                    1 -> rawLines.getOrNull(0).orEmpty()
-                    else -> rawLines.getOrNull(i).orEmpty()
-                }
+                if (i >= visibleCount) "" else pairText(i, swap)
             }
         } else {
             List(MULTI_LINE_MAX_SLOTS) { i ->
-                if (i >= visibleCount) "" else rawLines.getOrNull(i).orEmpty()
+                if (i >= visibleCount) {
+                    ""
+                } else {
+                    // 互换开：偶行翻译、奇行原文；互换关：偶行原文、奇行翻译
+                    val wantTranslation = if (swap) i % 2 == 0 else i % 2 == 1
+                    pairText(i / 2, wantTranslation)
+                }
             }
         }
 
@@ -1567,7 +1538,8 @@ object HyperFocusLyricStyle {
             safeSetViewVisibility(views, R.id.focus_lyric_bg, View.VISIBLE)
             safeSetImageViewBitmap(views, R.id.focus_lyric_bg, solidColorBitmap(bg))
         } else {
-            safeSetViewVisibility(views, R.id.focus_lyric_bg, View.GONE)
+            // 默认：不给背景涂色，保留布局自带的原始背景（等同于不改颜色）
+            safeSetViewVisibility(views, R.id.focus_lyric_bg, View.VISIBLE)
         }
 
         // 多行歌词区域高度可调（200-450dp）

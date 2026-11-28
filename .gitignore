@@ -44,3 +44,10 @@ stdout.txt
 
 # Test data
 testdata/
+
+# 本机构建缓存（沙箱构建用）
+.build2/
+.gradle2/
+.kotlin2/
+.sdk2/
+.gradle-home2/

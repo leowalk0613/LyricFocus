@@ -1,0 +1,155 @@
+<?xml version='1.0' encoding='utf-8'?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/style_hub_content" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="8dp" android:paddingBottom="24dp">
+
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/tv_style_hub_summary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" android:text=""/>
+
+    
+
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/global_style_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" app:cardBackgroundColor="?attr/colorSurfaceContainerLow" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:text="通用（全部样式）" android:textAppearance="?attr/textAppearanceTitleMedium"/>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="歌词与翻译位置互换" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="仅当当前行有翻译时生效：第一行显示翻译，第二行显示歌词" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_swap_lyric_translation" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"/>
+
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/single_line_only_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                            <TextView android:id="@+id/single_line_only_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="仅显示第一行" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                            <TextView android:id="@+id/single_line_only_hint" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="隐藏第二行（翻译或歌词），只保留第一行" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switch_single_line_only" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"/>
+
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:orientation="vertical"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="文字颜色" android:textAppearance="?attr/textAppearanceTitleMedium"/><com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/hub_text_source" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:selectionRequired="false" app:singleSelection="true"><com.google.android.material.button.MaterialButton android:id="@+id/hub_text_manual" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:insetLeft="0dp" android:insetRight="0dp" android:minWidth="0dp" android:text="手动"/><com.google.android.material.button.MaterialButton android:id="@+id/hub_text_album" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:insetLeft="0dp" android:insetRight="0dp" android:minWidth="0dp" android:text="跟随封面"/></com.google.android.material.button.MaterialButtonToggleGroup><LinearLayout android:id="@+id/hub_text_manual_box" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"><com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/hub_text_color_group" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:selectionRequired="false" app:singleSelection="true"><com.google.android.material.button.MaterialButton android:id="@+id/hub_text_white" style="@style/Widget.Material3.Button.TextButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minWidth="0dp" android:text="白色"/><com.google.android.material.button.MaterialButton android:id="@+id/hub_text_black" style="@style/Widget.Material3.Button.TextButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minWidth="0dp" android:text="黑色"/><com.google.android.material.button.MaterialButton android:id="@+id/hub_text_preset" style="@style/Widget.Material3.Button.TextButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minWidth="0dp" android:text="推荐"/></com.google.android.material.button.MaterialButtonToggleGroup><GridLayout android:id="@+id/hub_text_palette" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:columnCount="9"/><com.google.android.material.button.MaterialButton android:id="@+id/hub_text_pick" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="自定义颜色…"/></LinearLayout></LinearLayout><LinearLayout android:id="@+id/background_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical">
+
+                        <TextView android:id="@+id/background_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:text="焦点通知背景" android:textAppearance="?attr/textAppearanceTitleMedium"/>
+
+                        <TextView android:id="@+id/background_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant" android:visibility="gone"/>
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/background_group" android:layout_width="match_parent" android:layout_height="wrap_content" app:selectionRequired="false" app:singleSelection="true">
+
+                            <com.google.android.material.button.MaterialButton android:id="@+id/background_default" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="默认"/>
+
+                            <com.google.android.material.button.MaterialButton android:id="@+id/background_black" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="纯黑"/>
+
+                            <com.google.android.material.button.MaterialButton android:id="@+id/background_album" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="专辑取色"/>
+
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/background_group_row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:selectionRequired="false" app:singleSelection="true">
+
+                            <com.google.android.material.button.MaterialButton android:id="@+id/background_white" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="纯白"/>
+
+                            <com.google.android.material.button.MaterialButton android:id="@+id/background_custom" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="自定义"/>
+
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btn_background_pick_color" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:visibility="gone" android:text="选择背景颜色…"/>
+
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/extracted_opacity_section" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical" android:visibility="gone">
+
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="焦点通知背景取色透明度" android:textAppearance="?attr/textAppearanceTitleMedium"/>
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="数值越低越透明，100 为完全不透明" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                            <TextView android:id="@+id/extracted_opacity_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorPrimary"/>
+
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider android:id="@+id/slider_extracted_opacity" android:layout_width="match_parent" android:layout_height="wrap_content" android:stepSize="10" android:value="100" android:valueFrom="10" android:valueTo="100"/>
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            
+    
+
+<com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" app:cardBackgroundColor="?attr/colorSurfaceContainerLow" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingVertical="4dp">
+
+            <LinearLayout android:id="@+id/hub_lock" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="焦点通知与锁屏" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="颜色、字号、排版、行数、翻译显示" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                </LinearLayout>
+
+                <TextView android:id="@+id/hub_lock_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:contentDescription="@null" android:rotation="-90" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
+
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/hub_multi" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="多行模式" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="独立一页：通知高度、行距、字号、翻译" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                </LinearLayout>
+
+                <TextView android:id="@+id/hub_multi_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:contentDescription="@null" android:rotation="-90" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
+
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/hub_aod" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="64dp" android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="万象息屏" android:textAppearance="?attr/textAppearanceBodyLarge"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="宽度、歌名、标题图标、行数、颜色" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                </LinearLayout>
+
+                <TextView android:id="@+id/hub_aod_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
+
+                <ImageView android:layout_width="18dp" android:layout_height="18dp" android:layout_marginStart="4dp" android:contentDescription="@null" android:rotation="-90" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </com.google.android.material.card.MaterialCardView>
+
+
+
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardBackgroundColor="?attr/colorSurfaceContainerLow" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp"><LinearLayout android:id="@+id/hub_reset" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:clickable="true" android:focusable="true" android:paddingHorizontal="16dp" android:paddingVertical="14dp"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="恢复默认样式" android:textAppearance="?attr/textAppearanceBodyLarge"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="把三个子页面的设置全部还原" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/></LinearLayout></com.google.android.material.card.MaterialCardView></LinearLayout>
+
+</androidx.core.widget.NestedScrollView>
