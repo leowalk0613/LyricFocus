@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import com.leowalk.LyricFocus.lyric.LyricInfo
 import org.json.JSONArray
@@ -185,11 +186,18 @@ object ExternalLyricProtocol {
         private val context: Context,
         private val cacheDir: File
     ) {
+        companion object {
+            /** 全量时间轴心跳周期：超时未发则强制补发，兜底接收端进程重启丢数据 */
+            private const val FULL_PUSH_HEARTBEAT_MS = 30_000L
+        }
+
         private data class DedupState(
             var linesKey: String = "",
             var ctxIdx: Int = -2,
             var lastL: String = "",
-            var lastS: String = ""
+            var lastS: String = "",
+            /** 上次向该接收端发送全量时间轴(putlyricfd)的时间：用于周期心跳重推 */
+            var lastFullAt: Long = 0L
         )
 
         private val stateByEndpoint = ConcurrentHashMap<String, DedupState>()
@@ -312,9 +320,15 @@ object ExternalLyricProtocol {
             ctxIdx: Int
         ) {
             val st = stateByEndpoint.getOrPut(ep.key) { DedupState() }
-            val full = linesKey.isNotEmpty() && linesKey != st.linesKey
+            val now = SystemClock.elapsedRealtime()
+            // 指纹变化 -> 全量；或超过心跳周期未发全量 -> 强制补发一次 ctx，
+            // 覆盖“接收端进程重启后内存时间轴丢失、发送端却以为已发过”的情况。
+            val fingerprintChanged = linesKey.isNotEmpty() && linesKey != st.linesKey
+            val heartbeatDue = linesKey.isNotEmpty() && now - st.lastFullAt > FULL_PUSH_HEARTBEAT_MS
+            val full = fingerprintChanged || heartbeatDue
             if (full) {
                 st.linesKey = linesKey
+                st.lastFullAt = now
             }
             if (!full &&
                 ctxIdx == st.ctxIdx &&

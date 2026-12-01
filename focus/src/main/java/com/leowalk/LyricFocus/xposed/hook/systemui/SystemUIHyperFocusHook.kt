@@ -47,6 +47,7 @@ class SystemUIHyperFocusHook : BaseHook() {
 
         private const val EXTRA_LYRIC_TEXT = "lyric_text"
         private const val EXTRA_SECOND_LINE = "second_line"
+        private const val EXTRA_SINGLE_LINE_ONLY = "single_line_only"
         private const val EXTRA_LINE_TRANSLATION = "line_translation"
         private const val EXTRA_IS_PLAYING = "is_playing"
         private const val EXTRA_PLAYING = "playing"
@@ -81,6 +82,8 @@ class SystemUIHyperFocusHook : BaseHook() {
 
         private var currentLyricText = ""
         private var currentSecondLine = ""
+        /** AI 译文未到位：只显示原文一行，不再用歌手名兜底第二行 */
+        private var currentSingleLineOnly = false
         private var currentLineTranslation: String? = null
         private var currentTitle = ""
         private var currentArtist = ""
@@ -1057,6 +1060,7 @@ class SystemUIHyperFocusHook : BaseHook() {
                 if (lyricText.isNotBlank()) {
                     currentLyricText = lyricText
                     currentSecondLine = secondLine
+                currentSingleLineOnly = intent.getBooleanExtra(EXTRA_SINGLE_LINE_ONLY, false)
                     currentLineTranslation = lineTranslation
                     val contentChanged = isLyricDisplayContentChanged()
                     val needsPost = forceResync || songChanged || leavingPlaceholder ||
@@ -1137,6 +1141,7 @@ class SystemUIHyperFocusHook : BaseHook() {
             if (lyric.isNotBlank()) {
                 currentLyricText = lyric
                 currentSecondLine = secondLine
+                currentSingleLineOnly = intent.getBooleanExtra(EXTRA_SINGLE_LINE_ONLY, false)
                 currentLineTranslation = lineTranslation
             }
             isPlaying = incomingPlaying
@@ -1583,7 +1588,7 @@ class SystemUIHyperFocusHook : BaseHook() {
                     songTitle = currentTitle,
                     artist = currentArtist,
                     lyricText = currentLyricText,
-                    secondLineText = if (lockUsesMultiLine) "" else currentSecondLine.ifBlank { currentArtist },
+                    secondLineText = if (lockUsesMultiLine) "" else if (currentSingleLineOnly) "" else currentSecondLine.ifBlank { currentArtist },
                     lineTranslation = if (lockUsesMultiLine) null else currentLineTranslation,
                     musicPackage = musicPackage,
                     multiLine = multiLine,

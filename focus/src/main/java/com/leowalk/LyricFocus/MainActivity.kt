@@ -27,13 +27,15 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.leowalk.LyricFocus.ui.AboutFragment
 import com.leowalk.LyricFocus.ui.HomeFragment
 import com.leowalk.LyricFocus.ui.StyleHubFragment
+import com.leowalk.LyricFocus.util.AppLinks
+import com.leowalk.LyricFocus.util.ClipboardHelper
 import com.leowalk.LyricFocus.util.RootHelper
 import com.leowalk.LyricFocus.util.UpdateChecker
 
 class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
 
     private lateinit var toolbar: MaterialToolbar
-    private lateinit var navItems: android.widget.LinearLayout
+    private lateinit var navBar: com.leowalk.LyricFocus.ui.FloatingNavBar
     private var currentTab = 0
     private var isCheckingRoot = false
     private var hasRootAccess = false
@@ -54,7 +56,7 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
         toolbar = findViewById(R.id.toolbar)
-        navItems = findViewById(R.id.nav_items)
+        navBar = findViewById(R.id.nav_bar)
         setSupportActionBar(toolbar)
         setupWindowInsets()
 
@@ -66,18 +68,21 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
                     v: android.view.View,
                     savedInstanceState: Bundle?
                 ) {
-                    v.post { padScrollForNav(v) }
+                    v.post {
+                        padScrollForNav(v)
+                        attachScrollHide(v)
+                    }
                 }
             },
             true
         )
 
-        setupNavItems()
+        setupNavBar()
 
         if (savedInstanceState == null) {
-            selectTab(0)
+            selectTab(0, animated = false)
         } else {
-            selectTab(currentTab)
+            selectTab(currentTab, animated = false)
         }
     }
 
@@ -132,10 +137,11 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         checkRootAccessAsync()
     }
 
-    private fun showFragment(fragment: Fragment, title: String): Boolean {
+    private fun showFragment(fragment: Fragment, title: String, animated: Boolean = true): Boolean {
         toolbar.title = title
         supportFragmentManager.commit {
             setReorderingAllowed(true)
+            if (animated) com.leowalk.LyricFocus.ui.PageTransitions.tab(this)
             replace(R.id.nav_host_fragment, fragment)
         }
         return true
@@ -170,6 +176,47 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
     }
 
     /** 悬浮胶囊会盖住内容：给滚动区补底部留白，滚到底也能露出最后一项。 */
+    private var navHidden = false
+    private var scrollAccum = 0
+
+    /**
+     * 下滑时把底栏收起来，上滑（或回到列表顶部）再放出来。
+     * 用累计位移判定，避免手指轻微抖动导致底栏来回抽搐。
+     */
+    private fun attachScrollHide(root: android.view.View) {
+        val sv = findScrollable(root) as? androidx.core.widget.NestedScrollView ?: return
+        sv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            val dy = scrollY - oldScrollY
+            if (dy == 0) return@setOnScrollChangeListener
+            scrollAccum = if ((dy > 0) == (scrollAccum > 0)) {
+                (scrollAccum + dy).coerceIn(-400, 400)
+            } else {
+                dy
+            }
+            when {
+                scrollY <= dpInt(4) && navHidden -> setNavHidden(false)
+                scrollAccum > dpInt(56) && scrollY > 0 && !navHidden -> setNavHidden(true)
+                scrollAccum < -dpInt(24) && navHidden -> setNavHidden(false)
+            }
+        }
+    }
+
+    private fun setNavHidden(hidden: Boolean) {
+        if (navHidden == hidden) return
+        navHidden = hidden
+        val wrap = findViewById<android.view.View>(R.id.bottom_nav_wrap) ?: return
+        val offset = if (hidden) (wrap.height + dpInt(48)).toFloat() else 0f
+        wrap.animate().cancel()
+        wrap.animate()
+            .translationY(offset)
+            .alpha(if (hidden) 0f else 1f)
+            .setDuration(if (hidden) 220L else 260L)
+            .setInterpolator(
+                android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            )
+            .start()
+    }
+
     private fun padScrollForNav(root: android.view.View) {
         val sv = findScrollable(root) as? androidx.core.widget.NestedScrollView ?: return
         val card = findViewById<android.view.View>(R.id.bottom_nav_card) ?: return
@@ -191,56 +238,25 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
 
     /* ---------------- 自绘底栏（HyperLight 式） ---------------- */
 
-    private val navItemIcons = intArrayOf(R.drawable.ic_home, R.drawable.ic_palette, R.drawable.ic_info)
-
-    private fun setupNavItems() {
-        navItems.removeAllViews()
-        for (i in navItemIcons.indices) {
-            val holder = android.widget.FrameLayout(this).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(dpInt(64), dpInt(48))
-                isClickable = true
-                isFocusable = true
-            }
-            val indicator = android.view.View(this).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(dpInt(34), dpInt(32), android.view.Gravity.CENTER)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dpInt(16).toFloat()
-                    setColor(com.google.android.material.color.MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorSecondaryContainer, 0))
-                }
-                visibility = android.view.View.INVISIBLE
-            }
-            val icon = android.widget.ImageView(this).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(dpInt(22), dpInt(22), android.view.Gravity.CENTER)
-                setImageResource(navItemIcons[i])
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            }
-            holder.addView(indicator)
-            holder.addView(icon)
-            holder.setOnClickListener { selectTab(i) }
-            navItems.addView(holder)
-        }
+    private fun setupNavBar() {
+        navBar.items = listOf(
+            com.leowalk.LyricFocus.ui.FloatingNavBar.Item(R.drawable.ic_home, "首页"),
+            com.leowalk.LyricFocus.ui.FloatingNavBar.Item(R.drawable.ic_palette, "样式"),
+            com.leowalk.LyricFocus.ui.FloatingNavBar.Item(R.drawable.ic_info, "关于")
+        )
+        navBar.onSelected = { selectTab(it) }
+        navBar.setSelected(currentTab, animated = false)
     }
 
-    private fun selectTab(index: Int) {
+    private fun selectTab(index: Int, animated: Boolean = true) {
         currentTab = index
-        val onColor = com.google.android.material.color.MaterialColors.getColor(
-            this, com.google.android.material.R.attr.colorOnSecondaryContainer, 0
-        )
-        val offColor = com.google.android.material.color.MaterialColors.getColor(
-            this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0
-        )
-        for (i in 0 until navItems.childCount) {
-            val holder = navItems.getChildAt(i) as android.view.ViewGroup
-            val indicator = holder.getChildAt(0)
-            val icon = holder.getChildAt(1) as android.widget.ImageView
-            val selected = i == currentTab
-            indicator.visibility = if (selected) android.view.View.VISIBLE else android.view.View.INVISIBLE
-            icon.imageTintList = android.content.res.ColorStateList.valueOf(if (selected) onColor else offColor)
-        }
+        navBar.setSelected(index, animated)
+        setNavHidden(false)
+        scrollAccum = 0
         when (index) {
-            0 -> showFragment(HomeFragment(), getString(R.string.app_name))
-            1 -> showFragment(StyleHubFragment(), "样式")
-            else -> showFragment(AboutFragment(), "关于")
+            0 -> showFragment(HomeFragment(), getString(R.string.app_name), animated)
+            1 -> showFragment(StyleHubFragment(), "样式", animated)
+            else -> showFragment(AboutFragment(), "关于", animated)
         }
     }
 
@@ -352,9 +368,10 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
             dialog.dismiss()
             openUrl(info.giteeUrl ?: "https://gitee.com/leowalk0613/LyricFocus/releases")
         }
-        content.findViewById<TextView>(R.id.tv_dl_123pan).setOnClickListener {
+        content.findViewById<TextView>(R.id.tv_dl_139pan).setOnClickListener {
             dialog.dismiss()
-            openUrl("https://1825191091.share.123pan.cn/123pan/jNBsjv-vZrV?pwd=Ifn3")
+            openUrl(AppLinks.CLOUD_SHARE)
+            ClipboardHelper.copy(this, AppLinks.CLOUD_SHARE)
         }
 
         updateDialog = dialog
@@ -395,7 +412,7 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
 
     private fun showDownloadChannels(info: UpdateChecker.UpdateInfo) {
         if (isFinishing || isDestroyed) return
-        val labels = arrayOf("GitHub", "Gitee", "123网盘")
+        val labels = arrayOf("GitHub", "Gitee", "移动网盘")
         MaterialAlertDialogBuilder(this)
             .setTitle("下载渠道")
             .setItems(labels) { _, which ->
@@ -408,7 +425,10 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
                         info.giteeUrl
                             ?: "https://gitee.com/leowalk0613/LyricFocus/releases"
                     )
-                    2 -> openUrl("https://1825191091.share.123pan.cn/123pan/jNBsjv-vZrV?pwd=Ifn3")
+                    2 -> {
+                        openUrl(AppLinks.CLOUD_SHARE)
+                        ClipboardHelper.copy(this, AppLinks.CLOUD_SHARE)
+                    }
                 }
             }
             .setNegativeButton("取消", null)

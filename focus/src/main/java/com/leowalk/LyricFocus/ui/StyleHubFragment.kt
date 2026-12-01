@@ -342,7 +342,7 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
             it.setDisplayHomeAsUpEnabled(true)
             it.setHomeAsUpIndicator(R.drawable.ic_arrow_back)
         }
-        parentFragmentManager.beginTransaction()
+        PageTransitions.push(parentFragmentManager.beginTransaction())
             .replace(R.id.nav_host_fragment, page())
             .addToBackStack(title)
             .commit()

@@ -1,7 +1,6 @@
 package com.leowalk.LyricFocus
 
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.media.MediaMetadata
 import android.os.Bundle
 import android.view.View
@@ -17,21 +16,27 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import com.leowalk.LyricFocus.lyric.AiLyricTranslator
 import com.leowalk.LyricFocus.lyric.LocalLrcBootstrap
+import com.leowalk.LyricFocus.lyric.LyricSourceCatalog
 import com.leowalk.LyricFocus.lyric.LyriconCacheCleaner
 import com.leowalk.LyricFocus.service.LyricService
 import com.leowalk.LyricFocus.service.MusicMonitorService
+import com.leowalk.LyricFocus.ui.LyricSourcePicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * 歌词源设置页：诊断信息（可折叠）→ 歌词源下拉 → 当前源设置 → 翻译增强。
+ *
+ * 设计要点：切换源只重建「当前源设置」和「翻译增强」，页面位置不跳；
+ * 歌词源名称与说明来自 [LyricSourceCatalog]，新增源只需在那里加一条。
+ */
 class LyricSourceActivity : AppCompatActivity() {
 
     private lateinit var tvDebugNotification: TextView
@@ -41,7 +46,52 @@ class LyricSourceActivity : AppCompatActivity() {
     private lateinit var tvDebugSource: TextView
     private lateinit var tvDebugHasTranslation: TextView
     private lateinit var tvDebugFromAi: TextView
-    private lateinit var llLyricSourceItems: LinearLayout
+    private lateinit var tvDebugLiveLyric: TextView
+    private lateinit var tvDebugLiveSecond: TextView
+    private lateinit var tvDebugProgress: TextView
+    private lateinit var llDebugBody: LinearLayout
+    private lateinit var ivDebugToggle: ImageView
+
+    private lateinit var tvSourceDropdown: TextView
+    private lateinit var tvSourceDesc: TextView
+    private lateinit var llSourceSettings: LinearLayout
+
+    private lateinit var cardAiSettings: View
+    private lateinit var cardAiUnavailable: View
+    private lateinit var llAiApiBody: LinearLayout
+    private lateinit var ivAiApiToggle: ImageView
+    private lateinit var switchAiTranslate: MaterialSwitch
+    private lateinit var switchAiTranslateAll: MaterialSwitch
+    private lateinit var switchAiPolish: MaterialSwitch
+    private lateinit var switchAiCache: MaterialSwitch
+    private lateinit var tvAiTranslateAllLabel: TextView
+    private lateinit var tvAiToken: TextView
+    private lateinit var tvAiCache: TextView
+    private lateinit var btnAiClearCache: MaterialButton
+    private lateinit var etAiBaseUrl: TextInputEditText
+    private lateinit var etAiApiKey: TextInputEditText
+    private lateinit var etAiApiModel: TextInputEditText
+    private lateinit var etAiTargetLanguage: TextInputEditText
+    private lateinit var etAiCustomPrompt: TextInputEditText
+    private lateinit var tvAiTestResult: TextView
+    private lateinit var btnAiTest: MaterialButton
+    private lateinit var sliderAiFastSwitch: com.google.android.material.slider.Slider
+    private lateinit var tvAiFastSwitchValue: TextView
+
+    private var debugExpanded = true
+    private var aiApiExpanded = false
+
+    private val debugHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 诊断卡的「实时歌词」每 500ms 刷新一次，仅页面可见时运行 */
+    private val liveLyricTicker = object : Runnable {
+        override fun run() {
+            // 切歌时歌曲信息也要跟着变，不能只在页面重建时刷
+            updateSongDebugInfo()
+            updateLiveLyric()
+            debugHandler.postDelayed(this, 500L)
+        }
+    }
 
     private val pickLocalLrcFolder = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -55,8 +105,8 @@ class LyricSourceActivity : AppCompatActivity() {
             FocusPreferences.setLocalLrcTreeUri(this, uri.toString())
             FocusPreferences.setLocalLrcBootstrapped(this, false)
             LocalLrcBootstrap.ensureReady(this)
-            updateLyricSourceUi()
             broadcastSettingsChanged(includeLyricSource = true)
+            render()
         } catch (_: Exception) {
         }
     }
@@ -69,21 +119,22 @@ class LyricSourceActivity : AppCompatActivity() {
 
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
 
-        tvDebugNotification = findViewById(R.id.tv_debug_notification)
-        tvDebugNotifAlbum = findViewById(R.id.tv_debug_notif_album)
-        tvDebugLyricMatch = findViewById(R.id.tv_debug_lyric_match)
-        tvDebugLyricAlbum = findViewById(R.id.tv_debug_lyric_album)
-        tvDebugSource = findViewById(R.id.tv_debug_source)
-        tvDebugHasTranslation = findViewById(R.id.tv_debug_has_translation)
-        tvDebugFromAi = findViewById(R.id.tv_debug_from_ai)
-        llLyricSourceItems = findViewById(R.id.ll_lyric_source_items)
-
-        updateLyricSourceUi()
+        bindViews()
+        bindDebugCard()
+        bindPicker()
+        bindAiCard()
+        render()
     }
 
     override fun onResume() {
         super.onResume()
-        updateLyricSourceUi()
+        render()
+        debugHandler.post(liveLyricTicker)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        debugHandler.removeCallbacks(liveLyricTicker)
     }
 
     private fun setupWindowInsets() {
@@ -100,6 +151,162 @@ class LyricSourceActivity : AppCompatActivity() {
             view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, bars.bottom)
             insets
         }
+    }
+
+    private fun bindViews() {
+        tvDebugNotification = findViewById(R.id.tv_debug_notification)
+        tvDebugNotifAlbum = findViewById(R.id.tv_debug_notif_album)
+        tvDebugLyricMatch = findViewById(R.id.tv_debug_lyric_match)
+        tvDebugLyricAlbum = findViewById(R.id.tv_debug_lyric_album)
+        tvDebugSource = findViewById(R.id.tv_debug_source)
+        tvDebugHasTranslation = findViewById(R.id.tv_debug_has_translation)
+        tvDebugFromAi = findViewById(R.id.tv_debug_from_ai)
+        tvDebugLiveLyric = findViewById(R.id.tv_debug_live_lyric)
+        tvDebugLiveSecond = findViewById(R.id.tv_debug_live_second)
+        tvDebugProgress = findViewById(R.id.tv_debug_progress)
+        llDebugBody = findViewById(R.id.ll_debug_body)
+        ivDebugToggle = findViewById(R.id.iv_debug_toggle)
+
+        tvSourceDropdown = findViewById(R.id.tv_lyric_source_dropdown)
+        tvSourceDesc = findViewById(R.id.tv_source_desc)
+        llSourceSettings = findViewById(R.id.ll_source_settings)
+
+        cardAiSettings = findViewById(R.id.card_ai_settings)
+        cardAiUnavailable = findViewById(R.id.card_ai_unavailable)
+        llAiApiBody = findViewById(R.id.ll_ai_api_body)
+        ivAiApiToggle = findViewById(R.id.iv_ai_api_toggle)
+        switchAiTranslate = findViewById(R.id.switch_ai_translate)
+        switchAiTranslateAll = findViewById(R.id.switch_ai_translate_all)
+        switchAiPolish = findViewById(R.id.switch_ai_polish)
+        switchAiCache = findViewById(R.id.switch_ai_cache)
+        tvAiTranslateAllLabel = findViewById(R.id.tv_ai_translate_all_label)
+        tvAiToken = findViewById(R.id.tv_ai_token)
+        tvAiCache = findViewById(R.id.tv_ai_cache)
+        btnAiClearCache = findViewById(R.id.btn_ai_clear_cache)
+        etAiBaseUrl = findViewById(R.id.et_ai_base_url)
+        etAiApiKey = findViewById(R.id.et_ai_api_key)
+        etAiApiModel = findViewById(R.id.et_ai_api_model)
+        etAiTargetLanguage = findViewById(R.id.et_ai_target_language)
+        etAiCustomPrompt = findViewById(R.id.et_ai_custom_prompt)
+        tvAiTestResult = findViewById(R.id.tv_ai_test_result)
+        btnAiTest = findViewById(R.id.btn_ai_test)
+        sliderAiFastSwitch = findViewById(R.id.slider_ai_fast_switch)
+        tvAiFastSwitchValue = findViewById(R.id.tv_ai_fast_switch_value)
+    }
+
+    private fun bindDebugCard() {
+        findViewById<View>(R.id.debug_header).setOnClickListener {
+            setDebugExpanded(!debugExpanded)
+        }
+        setDebugExpanded(true)
+    }
+
+    private fun setDebugExpanded(expanded: Boolean) {
+        debugExpanded = expanded
+        llDebugBody.visibility = if (expanded) View.VISIBLE else View.GONE
+        ivDebugToggle.animate().rotation(if (expanded) 180f else 0f).setDuration(150).start()
+    }
+
+    private fun bindPicker() {
+        LyricSourcePicker.bind(tvSourceDropdown) { picked ->
+            if (picked != FocusPreferences.getLyricSource(this)) {
+                FocusPreferences.setLyricSource(this, picked)
+                broadcastSettingsChanged(includeLyricSource = true)
+            }
+            render()
+        }
+    }
+
+    private fun bindAiCard() {
+        llAiApiBody.visibility = View.GONE
+        findViewById<View>(R.id.ai_api_header).setOnClickListener {
+            setAiApiExpanded(!aiApiExpanded)
+        }
+        setAiApiExpanded(false)
+
+        etAiBaseUrl.setText(FocusPreferences.getAiApiBaseUrl(this))
+        etAiApiKey.setText(FocusPreferences.getAiApiKey(this))
+        etAiApiModel.setText(FocusPreferences.getAiApiModel(this))
+        etAiTargetLanguage.setText(FocusPreferences.getAiTargetLanguage(this))
+        etAiCustomPrompt.setText(FocusPreferences.getAiCustomPrompt(this))
+
+        switchAiTranslate.setOnCheckedChangeListener { _, checked ->
+            FocusPreferences.setAiTranslateEnabled(this, checked)
+            syncTranslateAllEnabled(checked)
+            // 打开后立即对当前歌曲重跑一次，否则要等下一首才生效
+            if (checked) broadcastSettingsChanged(includeLyricSource = true)
+        }
+        switchAiTranslateAll.setOnCheckedChangeListener { _, checked ->
+            FocusPreferences.setAiTranslateAllLyrics(this, checked)
+            if (checked) broadcastSettingsChanged(includeLyricSource = true)
+        }
+        switchAiPolish.setOnCheckedChangeListener { _, checked ->
+            FocusPreferences.setAiPolishEnabled(this, checked)
+            if (checked) broadcastSettingsChanged(includeLyricSource = true)
+        }
+        switchAiCache.setOnCheckedChangeListener { _, checked ->
+            FocusPreferences.setAiCacheEnabled(this, checked)
+            refreshAiStats()
+        }
+
+        btnAiClearCache.setOnClickListener {
+            AiLyricTranslator(this).clearCache()
+            refreshAiStats()
+        }
+        btnAiTest.setOnClickListener { runAiConnectivityTest() }
+        bindFastSwitchSlider()
+        findViewById<MaterialButton>(R.id.btn_ai_save).setOnClickListener {
+            FocusPreferences.setAiApiBaseUrl(this, etAiBaseUrl.text?.toString().orEmpty())
+            FocusPreferences.setAiApiKey(this, etAiApiKey.text?.toString().orEmpty())
+            FocusPreferences.setAiApiModel(this, etAiApiModel.text?.toString().orEmpty())
+            FocusPreferences.setAiTargetLanguage(this, etAiTargetLanguage.text?.toString().orEmpty())
+            FocusPreferences.setAiCustomPrompt(this, etAiCustomPrompt.text?.toString().orEmpty())
+            Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun bindFastSwitchSlider() {
+        val currentMs = FocusPreferences.getAiFastSwitchCancelMs(this)
+        sliderAiFastSwitch.value = (currentMs / 1000f).coerceIn(1f, 20f)
+        tvAiFastSwitchValue.text = "${(currentMs / 1000L)} 秒"
+        sliderAiFastSwitch.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser) return@addOnChangeListener
+            tvAiFastSwitchValue.text = "${value.toInt()} 秒"
+        }
+        sliderAiFastSwitch.addOnSliderTouchListener(
+            object : com.google.android.material.slider.Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: com.google.android.material.slider.Slider) {}
+
+                override fun onStopTrackingTouch(slider: com.google.android.material.slider.Slider) {
+                    FocusPreferences.setAiFastSwitchCancelMs(
+                        this@LyricSourceActivity,
+                        slider.value.toLong() * 1000L
+                    )
+                }
+            }
+        )
+    }
+
+    private fun setAiApiExpanded(expanded: Boolean) {
+        aiApiExpanded = expanded
+        llAiApiBody.visibility = if (expanded) View.VISIBLE else View.GONE
+        ivAiApiToggle.animate().rotation(if (expanded) 180f else 0f).setDuration(150).start()
+    }
+
+    private fun syncTranslateAllEnabled(enabled: Boolean) {
+        switchAiTranslateAll.isEnabled = enabled
+        tvAiTranslateAllLabel.alpha = if (enabled) 1f else 0.38f
+        switchAiTranslateAll.alpha = if (enabled) 1f else 0.38f
+    }
+
+    private fun render() {
+        updateSongDebugInfo()
+        updateLiveLyric()
+        val current = FocusPreferences.getLyricSource(this)
+        LyricSourcePicker.render(tvSourceDropdown)
+        tvSourceDesc.text = LyricSourceCatalog.of(current).desc
+        buildSourceSettings(current)
+        syncAiSection(current)
     }
 
     private fun updateSongDebugInfo() {
@@ -134,280 +341,136 @@ class LyricSourceActivity : AppCompatActivity() {
         else "AI 翻译: —"
     }
 
-    private fun updateLyricSourceUi() {
-        updateSongDebugInfo()
-        buildLyricSourceItems()
-        buildAiCard()
+    /** 诊断卡「实时歌词」：直接读服务端实际下发给焦点通知的内容，便于比对卡顿/串句 */
+    private fun updateLiveLyric() {
+        val text = LyricService.currentLiveLyricText
+        val second = LyricService.currentLiveLyricSecond
+        val position = LyricService.currentPlaybackPositionMs
+        tvDebugLiveLyric.text = if (text.isBlank()) "实时歌词: —" else "实时歌词: $text"
+        tvDebugLiveSecond.text = if (second.isBlank()) "第二行: —" else "第二行: $second"
+        tvDebugProgress.text = "播放进度: ${formatPosition(position)}"
     }
 
-    private fun buildLyricSourceItems() {
-        llLyricSourceItems.removeAllViews()
-        val ctx = this
-        val current = FocusPreferences.getLyricSource(ctx)
-        val options = FocusPreferences.lyricSourceOptions()
-
-        val selectedColor = MaterialColors.getColor(
-            ctx, com.google.android.material.R.attr.colorPrimary, "LyricFocus"
-        )
-        val surfaceColor = MaterialColors.getColor(
-            ctx, com.google.android.material.R.attr.colorSurfaceContainerLow, "LyricFocus"
-        )
-        val onSurfaceColor = MaterialColors.getColor(
-            ctx, com.google.android.material.R.attr.colorOnSurface, "LyricFocus"
-        )
-        val variantColor = MaterialColors.getColor(
-            ctx, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus"
-        )
-
-        for ((index, option) in options.withIndex()) {
-            val key = option.first
-            val label = option.second
-            val isSelected = key == current
-            val canExpand = key == FocusPreferences.LYRIC_SOURCE_LOCAL ||
-                    key == FocusPreferences.LYRIC_SOURCE_SUPERLYRIC ||
-                    key == FocusPreferences.LYRIC_SOURCE_LYRICON ||
-                    key == FocusPreferences.LYRIC_SOURCE_LYRICINFO
-            val isExpanded = isSelected && canExpand
-
-            // 获取每个源的描述和图标
-            val (desc, iconRes) = when (key) {
-                FocusPreferences.LYRIC_SOURCE_AUTO ->
-                    "网易云播放器优先网易，QQ/小米优先 QQ；失败换另一在线源，再失败用本地 LRC" to R.drawable.ic_music_note
-                FocusPreferences.LYRIC_SOURCE_NETEASE ->
-                    "有平台歌曲 ID 时直拉，否则搜歌名；含翻译；失败回落本地 LRC" to R.drawable.ic_app_icon_netease
-                FocusPreferences.LYRIC_SOURCE_QQ ->
-                    "有歌曲 ID/mid 时直拉，否则搜歌名；优先 QRC（含翻译）；失败回落本地 LRC" to R.drawable.ic_app_icon_qq
-                FocusPreferences.LYRIC_SOURCE_SUPERLYRIC ->
-                    "播放时逐行实时推送；无完整时间轴，不支持多行/翻译互换" to R.drawable.ic_music_note
-                FocusPreferences.LYRIC_SOURCE_LYRICON ->
-                    "经 LyricProvider 一次加载完整歌词（原文+翻译），支持多行等功能" to R.drawable.ic_music_note
-                FocusPreferences.LYRIC_SOURCE_LYRICINFO ->
-                    "读取通知栏 MediaMetadata.extras.lyricInfo 中的 LRC" to R.drawable.ic_info
-                FocusPreferences.LYRIC_SOURCE_LOCAL ->
-                    "仅匹配本地目录中的 LRC 文件（可自选文件夹）" to R.drawable.ic_home
-                FocusPreferences.LYRIC_SOURCE_LRCLIB ->
-                    "海外开源库按歌名/歌手匹配；不保证曲目完全对应；失败回落本地 LRC" to R.drawable.ic_music_note
-                else -> "" to R.drawable.ic_music_note
-            }
-
-            // 卡片容器
-            val card = android.widget.FrameLayout(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = dpToPx(10)
-                }
-            }
-
-            val cardBg = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = 14f * ctx.resources.displayMetrics.density
-                setColor(surfaceColor)
-                if (isSelected) {
-                    setStroke(dpToPx(2), selectedColor)
-                }
-            }
-
-            val cardInner = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                background = cardBg
-                setPadding(dpToPx(14), dpToPx(12), dpToPx(14), dpToPx(12))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    if (!isSelected) {
-                        FocusPreferences.setLyricSource(ctx, key)
-                        updateLyricSourceUi()
-                        broadcastSettingsChanged(includeLyricSource = true)
-                    }
-                }
-            }
-
-            val headerRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-            }
-
-            // 图标
-            val icon = ImageView(ctx).apply {
-                setImageResource(iconRes)
-                layoutParams = LinearLayout.LayoutParams(dpToPx(32), dpToPx(32)).apply {
-                    marginEnd = dpToPx(12)
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                }
-                if (isSelected) {
-                    setColorFilter(selectedColor)
-                } else {
-                    setColorFilter(variantColor)
-                }
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-            }
-            headerRow.addView(icon)
-
-            // 标题和描述
-            val textCol = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                )
-            }
-
-            val labelView = TextView(ctx).apply {
-                text = label
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
-                setTextColor(if (isSelected) selectedColor else onSurfaceColor)
-            }
-            textCol.addView(labelView)
-
-            if (desc.isNotBlank()) {
-                val descView = TextView(ctx).apply {
-                    text = desc
-                    setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                    setTextColor(variantColor)
-                    maxLines = 2
-                }
-                textCol.addView(descView)
-            }
-            headerRow.addView(textCol)
-
-            // 选中指示器
-            val radio = View(ctx).apply {
-                val size = dpToPx(20)
-                layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                    marginStart = dpToPx(8)
-                }
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    if (isSelected) {
-                        setColor(selectedColor)
-                    } else {
-                        setStroke(dpToPx(2), variantColor)
-                    }
-                }
-            }
-            headerRow.addView(radio)
-
-            cardInner.addView(headerRow)
-
-            // 展开内容
-            if (isExpanded) {
-                val expandContent = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(0, dpToPx(12), 0, 0)
-                }
-                when (key) {
-                    FocusPreferences.LYRIC_SOURCE_LOCAL -> buildLocalLrcInline(ctx, expandContent)
-                    FocusPreferences.LYRIC_SOURCE_SUPERLYRIC -> buildSuperLyricInline(ctx, expandContent)
-                    FocusPreferences.LYRIC_SOURCE_LYRICON -> buildLyriconInline(ctx, expandContent)
-                    FocusPreferences.LYRIC_SOURCE_LYRICINFO -> buildLyricInfoInline(ctx, expandContent)
-                }
-                cardInner.addView(expandContent)
-            }
-
-            card.addView(cardInner)
-            llLyricSourceItems.addView(card)
-        }
+    private fun formatPosition(ms: Long): String {
+        val totalSeconds = (ms / 1000).coerceAtLeast(0)
+        return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
     }
 
-    private fun buildLocalLrcInline(ctx: android.content.Context, parent: LinearLayout? = null) {
-        val target = parent ?: run {
-            val body = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpToPx(28), dpToPx(4), 0, dpToPx(12))
-            }
-            llLyricSourceItems.addView(body)
-            body
-        }
+    // ── 当前源设置 ──────────────────────────────────────────────
 
-        val tvLocation = TextView(ctx).apply {
-            text = "当前目录: ${FocusPreferences.getLocalLrcLocationLabel(ctx)}"
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-            setTextColor(
-                MaterialColors.getColor(
-                    ctx, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus"
-                )
+    private fun buildSourceSettings(source: String) {
+        llSourceSettings.removeAllViews()
+        when (source) {
+            FocusPreferences.LYRIC_SOURCE_LOCAL -> buildLocalSection()
+            FocusPreferences.LYRIC_SOURCE_SUPERLYRIC -> addNotes(
+                "· 实时推送当前行，不提供完整时间轴",
+                "· 不支持多行模式与翻译互换",
+                "· 暂停/切歌时清空；需安装支持 SuperLyric 的播放器或模块"
             )
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dpToPx(8) }
-        }
-        target.addView(tvLocation)
-
-        val btnRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        val btnPick = MaterialButton(android.view.ContextThemeWrapper(ctx,
-            com.google.android.material.R.style.Widget_Material3_Button_TonalButton)).apply {
-            text = "选择文件夹"
-            setOnClickListener { pickLocalLrcFolder.launch(null) }
-        }
-        btnRow.addView(btnPick)
-        btnRow.addView(View(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(dpToPx(8), 0)
-        })
-        val btnReset = MaterialButton(android.view.ContextThemeWrapper(ctx,
-            com.google.android.material.R.style.Widget_Material3_Button_OutlinedButton)).apply {
-            text = "重置"
-            setOnClickListener {
-                FocusPreferences.clearLocalLrcTreeUri(ctx)
-                FocusPreferences.setLocalLrcBootstrapped(ctx, false)
-                LocalLrcBootstrap.ensureReady(ctx)
-                updateLyricSourceUi()
-                broadcastSettingsChanged(includeLyricSource = true)
+            FocusPreferences.LYRIC_SOURCE_LYRICON -> {
+                addNotes(
+                    "· 经 LyricProvider（LSPosed）一次加载完整歌词，含原文+翻译",
+                    "· 支持多行模式、翻译互换、万象息屏等完整功能",
+                    "· 需在模块作用域勾选对应音乐 App",
+                    "· 新歌曾无歌词时可能缓存空结果，可清缓存后重试"
+                )
+                llSourceSettings.addView(
+                    tonalButton("清除歌词缓存").apply {
+                        setOnClickListener { confirmClearLyriconCache() }
+                    }
+                )
             }
-        }
-        btnRow.addView(btnReset)
-        target.addView(btnRow)
-        if (parent == null) {
-            llLyricSourceItems.addView(target)
+            FocusPreferences.LYRIC_SOURCE_LYRICINFO -> addNotes(
+                "· 读取通知栏 MediaMetadata.extras 的 lyricInfo（LRC）",
+                "· 需安装 LyricInfo Xposed 模块并勾选音乐 App",
+                "· 无额外在线请求，解析成功即作为完整歌词源"
+            )
+            else -> llSourceSettings.addView(
+                smallText("该源无需额外设置，切换后立即生效")
+            )
         }
     }
 
-    private fun buildLyriconInline(ctx: android.content.Context, parent: LinearLayout? = null) {
-        val target = parent ?: run {
-            val body = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpToPx(28), dpToPx(4), 0, dpToPx(12))
-            }
-            llLyricSourceItems.addView(body)
-            body
+    private fun buildLocalSection() {
+        llSourceSettings.addView(
+            smallText("当前目录：${FocusPreferences.getLocalLrcLocationLabel(this)}")
+        )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dpToPx(10), 0, 0)
         }
-        val textColor = MaterialColors.getColor(
-            ctx, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus"
+        row.addView(tonalButton("选择文件夹").apply {
+            setOnClickListener { pickLocalLrcFolder.launch(null) }
+        })
+        row.addView(outlinedButton("重置").apply {
+            setOnClickListener {
+                FocusPreferences.clearLocalLrcTreeUri(this@LyricSourceActivity)
+                FocusPreferences.setLocalLrcBootstrapped(this@LyricSourceActivity, false)
+                LocalLrcBootstrap.ensureReady(this@LyricSourceActivity)
+                broadcastSettingsChanged(includeLyricSource = true)
+                render()
+            }
+        })
+        llSourceSettings.addView(row)
+    }
+
+    private fun addNotes(vararg lines: String) {
+        val color = MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus"
         )
-        val warnings = listOf(
-            "· 经 LyricProvider（LSPosed）一次加载完整歌词，含原文+翻译",
-            "· 支持多行模式、翻译互换、万象息屏等完整功能",
-            "· 需在模块作用域勾选对应音乐 App",
-            "· 新歌曾无歌词时可能缓存空结果，之后有歌词也不更新，可清除缓存"
-        )
-        for (line in warnings) {
-            target.addView(TextView(ctx).apply {
+        lines.forEach { line ->
+            llSourceSettings.addView(TextView(this).apply {
                 text = line
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                setTextColor(textColor)
+                setTextColor(color)
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dpToPx(2) }
             })
         }
-        target.addView(
-            MaterialButton(
-                android.view.ContextThemeWrapper(
-                    ctx,
-                    com.google.android.material.R.style.Widget_Material3_Button_TonalButton
-                )
-            ).apply {
-                text = "清除歌词缓存"
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dpToPx(8) }
-                setOnClickListener { confirmClearLyriconCache() }
-            }
+    }
+
+    private fun smallText(value: String): TextView {
+        val color = MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus"
         )
-        if (parent == null) {
-            llLyricSourceItems.addView(target)
+        return TextView(this).apply {
+            text = value
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+            setTextColor(color)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dpToPx(2) }
+        }
+    }
+
+    private fun tonalButton(label: String): MaterialButton {
+        return MaterialButton(
+            android.view.ContextThemeWrapper(
+                this, com.google.android.material.R.style.Widget_Material3_Button_TonalButton
+            )
+        ).apply {
+            text = label
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+    }
+
+    private fun outlinedButton(label: String): MaterialButton {
+        return MaterialButton(
+            android.view.ContextThemeWrapper(
+                this, com.google.android.material.R.style.Widget_Material3_Button_OutlinedButton
+            )
+        ).apply {
+            text = label
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dpToPx(8) }
         }
     }
 
@@ -442,417 +505,70 @@ class LyricSourceActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildLyricInfoInline(ctx: android.content.Context, parent: LinearLayout? = null) {
-        val target = parent ?: run {
-            val body = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpToPx(28), dpToPx(4), 0, dpToPx(12))
-            }
-            llLyricSourceItems.addView(body)
-            body
-        }
-        val textColor = MaterialColors.getColor(
-            ctx, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus"
-        )
-        val warnings = listOf(
-            "· 读取通知栏 MediaMetadata.extras 的 lyricInfo（LRC）",
-            "· 需安装 LyricInfo Xposed 模块并勾选音乐 App",
-            "· 无额外在线请求，解析成功即作为完整歌词源"
-        )
-        for (line in warnings) {
-            target.addView(TextView(ctx).apply {
-                text = line
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                setTextColor(textColor)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dpToPx(2) }
-            })
-        }
-        if (parent == null) {
-            llLyricSourceItems.addView(target)
-        }
+    // ── 翻译增强 ────────────────────────────────────────────────
+
+    private fun syncAiSection(source: String) {
+        // SuperLyric 只有逐行推送、没有完整时间轴，AI 无法整首处理；Lyricon 走桥接后已接入 AI
+        val supported = source != FocusPreferences.LYRIC_SOURCE_SUPERLYRIC
+        cardAiSettings.visibility = if (supported) View.VISIBLE else View.GONE
+        cardAiUnavailable.visibility = if (supported) View.GONE else View.VISIBLE
+        if (!supported) return
+
+        switchAiTranslate.isChecked = FocusPreferences.isAiTranslateEnabled(this)
+        switchAiTranslateAll.isChecked = FocusPreferences.isAiTranslateAllLyrics(this)
+        switchAiPolish.isChecked = FocusPreferences.isAiPolishEnabled(this)
+        switchAiCache.isChecked = FocusPreferences.isAiCacheEnabled(this)
+        syncTranslateAllEnabled(switchAiTranslate.isChecked)
+        refreshAiStats()
     }
 
-    private fun buildSuperLyricInline(ctx: android.content.Context, parent: LinearLayout? = null) {
-        val target = parent ?: run {
-            val body = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dpToPx(28), dpToPx(4), 0, dpToPx(12))
-            }
-            llLyricSourceItems.addView(body)
-            body
-        }
-
-        val textColor = MaterialColors.getColor(
-            ctx, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus"
-        )
-        val warnings = listOf(
-            "· 实时推送当前行，不提供完整时间轴",
-            "· 不支持多行模式与翻译互换",
-            "· 暂停/切歌时清空；需安装支持 SuperLyric 的播放器或模块"
-        )
-        for (line in warnings) {
-            val tv = TextView(ctx).apply {
-                text = line
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                setTextColor(textColor)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dpToPx(2) }
-            }
-            target.addView(tv)
-        }
-
-        if (parent == null) {
-            llLyricSourceItems.addView(target)
-        }
+    private fun refreshAiStats() {
+        val tokens = FocusPreferences.getAiTotalTokens(this)
+        tvAiToken.text = if (tokens > 0) "已消耗 $tokens Token" else "Token：暂无消耗"
+        val translator = AiLyricTranslator(this)
+        val count = translator.getCacheCount()
+        val kb = translator.getCacheSizeBytes() / 1024
+        tvAiCache.text = if (count > 0) "缓存：${kb}KB / ${count} 条记录" else "缓存：暂无"
+        btnAiClearCache.isEnabled = count > 0
     }
 
-    private fun buildAiCard() {
-        val ctx = this
-        val scrollContent = findViewById<LinearLayout>(R.id.lyric_source_scroll_content)
-        val aiTag = "ai_card"
-        // 移除旧卡
-        for (i in scrollContent.childCount - 1 downTo 0) {
-            if (scrollContent.getChildAt(i).tag == aiTag) scrollContent.removeViewAt(i)
-        }
-
-        // AI 功能作为选项下的增强功能（非单独源）
-        // 仅在完整歌词源下显示（排除 SuperLyric / Lyricon）
-        val currentSource = FocusPreferences.getLyricSource(ctx)
-        if (currentSource == FocusPreferences.LYRIC_SOURCE_SUPERLYRIC ||
-            currentSource == FocusPreferences.LYRIC_SOURCE_LYRICON) {
-            return
-        }
-
-        val surfaceColor = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorSurfaceContainerLow, "LyricFocus")
-        val onSurfaceColor = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSurface, "LyricFocus")
-        val variantColor = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSurfaceVariant, "LyricFocus")
-        val primaryColor = MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorPrimary, "LyricFocus")
-
-        val card = MaterialCardView(android.view.ContextThemeWrapper(ctx, com.google.android.material.R.style.Widget_Material3_CardView_Filled)).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(12) }
-            setContentPadding(dpToPx(16), dpToPx(16), dpToPx(16), dpToPx(16))
-            setCardBackgroundColor(android.content.res.ColorStateList.valueOf(surfaceColor))
-            cardElevation = 0f
-            strokeWidth = 0
-            radius = 16f * resources.displayMetrics.density
-            tag = aiTag
-        }
-
-        val inner = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-
-        // 标题行 + 开关
-        val headerRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(4) }
-        }
-        val titleCol = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        titleCol.addView(TextView(ctx).apply {
-            text = "AI功能"
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
-            setTextColor(onSurfaceColor)
-        })
-        titleCol.addView(TextView(ctx).apply {
-            text = "翻译与润色，需配置 API"
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-            setTextColor(variantColor)
-        })
-        headerRow.addView(titleCol)
-        inner.addView(headerRow)
-
-        // API 配置区域（始终显示）
-        inner.addView(createDivider(ctx, dpToPx(12)))
-
-            val fields = listOf(
-                "Base URL" to FocusPreferences.getAiApiBaseUrl(ctx),
-                "API Key" to FocusPreferences.getAiApiKey(ctx),
-                "Model" to FocusPreferences.getAiApiModel(ctx),
-                "目标语言" to FocusPreferences.getAiTargetLanguage(ctx)
-            )
-            val inputs = mutableListOf<TextInputEditText>()
-            for ((index, pair) in fields.withIndex()) {
-                val (label, value) = pair
-                if (label == "API Key") {
-                    val keyRow = LinearLayout(ctx).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(8) }
-                    }
-                    val inputLayout = TextInputLayout(android.view.ContextThemeWrapper(ctx, com.google.android.material.R.style.Widget_Material3_TextInputLayout_OutlinedBox)).apply {
-                        hint = label
-                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    }
-                    val inputKey = TextInputEditText(ctx).apply {
-                        setText(value)
-                        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    }
-                    inputLayout.addView(inputKey)
-                    keyRow.addView(inputLayout)
-                    inputs.add(inputKey)
-
-                    val btnEye = MaterialButton(android.view.ContextThemeWrapper(ctx, com.google.android.material.R.style.Widget_Material3_Button_TextButton)).apply {
-                        text = "显示"
-                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dpToPx(4) }
-                        setOnClickListener {
-                            val isPwd = inputKey.inputType == android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                            inputKey.inputType = if (isPwd) android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                            else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                            text = if (isPwd) "隐藏" else "显示"
-                            inputKey.setSelection(inputKey.text?.length ?: 0)
-                        }
-                    }
-                    keyRow.addView(btnEye)
-                    inner.addView(keyRow)
-                } else {
-                    val inputLayout = TextInputLayout(android.view.ContextThemeWrapper(ctx, com.google.android.material.R.style.Widget_Material3_TextInputLayout_OutlinedBox)).apply {
-                        hint = label
-                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(8) }
-                    }
-                    val input = TextInputEditText(ctx).apply {
-                        setText(value)
-                    }
-                    inputLayout.addView(input)
-                    inputs.add(input)
-                    inner.addView(inputLayout)
+    private fun runAiConnectivityTest() {
+        btnAiTest.isEnabled = false
+        tvAiTestResult.visibility = View.VISIBLE
+        tvAiTestResult.setTextColor(getColor(R.color.grey))
+        tvAiTestResult.text = "检测中…"
+        val config = AiLyricTranslator.ApiConfig(
+            baseUrl = etAiBaseUrl.text?.toString().orEmpty(),
+            apiKey = etAiApiKey.text?.toString().orEmpty(),
+            model = etAiApiModel.text?.toString().orEmpty()
+        )
+        lifecycleScope.launch {
+            val result = AiLyricTranslator(this@LyricSourceActivity).testConnectivity(config)
+            if (isFinishing || isDestroyed) return@launch
+            btnAiTest.isEnabled = true
+            when (result) {
+                is AiLyricTranslator.ConnectivityResult.Success -> {
+                    tvAiTestResult.setTextColor(getColor(R.color.green))
+                    tvAiTestResult.text = result.message
+                }
+                is AiLyricTranslator.ConnectivityResult.Failure -> {
+                    tvAiTestResult.setTextColor(getColor(R.color.red))
+                    tvAiTestResult.text = result.message
                 }
             }
-
-            // 检测连通性按钮 + 保存（表单下方）
-            val btnRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-            val tvResult = TextView(ctx).apply {
-                visibility = View.GONE
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dpToPx(8) }
-            }
-            btnRow.addView(tvResult)
-
-            val btnTest = MaterialButton(android.view.ContextThemeWrapper(ctx, com.google.android.material.R.style.Widget_Material3_Button_TonalButton)).apply {
-                text = "检测"
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpToPx(8) }
-                setOnClickListener {
-                    isEnabled = false
-                    tvResult.visibility = View.VISIBLE
-                    tvResult.setTextColor(ctx.getColor(R.color.grey))
-                    tvResult.text = "检测中…"
-                    val config = AiLyricTranslator.ApiConfig(
-                        baseUrl = inputs[0].text?.toString().orEmpty(),
-                        apiKey = inputs[1].text?.toString().orEmpty(),
-                        model = inputs[2].text?.toString().orEmpty()
-                    )
-                    lifecycleScope.launch {
-                        val result = AiLyricTranslator(ctx).testConnectivity(config)
-                        if (isFinishing || isDestroyed) return@launch
-                        isEnabled = true
-                        when (result) {
-                            is AiLyricTranslator.ConnectivityResult.Success -> {
-                                tvResult.setTextColor(ctx.getColor(R.color.green))
-                                tvResult.text = result.message
-                            }
-                            is AiLyricTranslator.ConnectivityResult.Failure -> {
-                                tvResult.setTextColor(ctx.getColor(R.color.red))
-                                tvResult.text = result.message
-                            }
-                        }
-                    }
-                }
-            }
-            val btnSave = MaterialButton(android.view.ContextThemeWrapper(ctx, com.google.android.material.R.style.Widget_Material3_Button_TonalButton)).apply {
-                text = "保存"
-                setOnClickListener {
-                    FocusPreferences.setAiApiBaseUrl(ctx, inputs[0].text?.toString().orEmpty())
-                    FocusPreferences.setAiApiKey(ctx, inputs[1].text?.toString().orEmpty())
-                    FocusPreferences.setAiApiModel(ctx, inputs[2].text?.toString().orEmpty())
-                    FocusPreferences.setAiTargetLanguage(ctx, inputs[3].text?.toString().orEmpty())
-                    broadcastSettingsChanged()
-                    updateLyricSourceUi()
-                }
-            }
-            btnRow.addView(btnTest)
-            btnRow.addView(btnSave)
-            inner.addView(btnRow)
-
-            inner.addView(createDivider(ctx, dpToPx(8)))
-
-            // ── 翻译 ──
-            inner.addView(TextView(ctx).apply {
-                text = "\u7ffb\u8bd1"
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
-                setTextColor(onSurfaceColor)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(4) }
-            })
-            val translateRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(4) }
-            }
-            translateRow.addView(TextView(ctx).apply {
-                text = "AI 翻译"
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-                setTextColor(onSurfaceColor)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            val switchTranslate = MaterialSwitch(ctx).apply {
-                isChecked = FocusPreferences.isAiTranslateEnabled(ctx)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dpToPx(16) }
-            }
-            translateRow.addView(switchTranslate)
-            inner.addView(translateRow)
-            // Translate All 开关
-            val taRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(8) }
-            }
-            val taLabel = TextView(ctx).apply {
-                text = "强制翻译全部行"
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-                setTextColor(onSurfaceColor)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            taRow.addView(taLabel)
-            val switchTranslateAll = MaterialSwitch(ctx).apply {
-                isChecked = FocusPreferences.isAiTranslateAllLyrics(ctx)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dpToPx(16) }
-                setOnCheckedChangeListener { _, checked ->
-                    FocusPreferences.setAiTranslateAllLyrics(ctx, checked)
-                }
-            }
-            taRow.addView(switchTranslateAll)
-            inner.addView(taRow)
-            // 初始灰显状态
-            val translateEnabled = switchTranslate.isChecked
-            switchTranslateAll.isEnabled = translateEnabled
-            taLabel.alpha = if (translateEnabled) 1f else 0.38f
-            switchTranslateAll.alpha = if (translateEnabled) 1f else 0.38f
-            switchTranslate.setOnCheckedChangeListener { _, checked ->
-                FocusPreferences.setAiTranslateEnabled(ctx, checked)
-                switchTranslateAll.isEnabled = checked
-                taLabel.alpha = if (checked) 1f else 0.38f
-                switchTranslateAll.alpha = if (checked) 1f else 0.38f
-            }
-
-            inner.addView(createDivider(ctx, dpToPx(6)))
-
-            // ── 润色 ──
-            inner.addView(TextView(ctx).apply {
-                text = "\u6da6\u8272"
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
-                setTextColor(onSurfaceColor)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(4) }
-            })
-            // Polish 开关
-            val polishRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(8) }
-            }
-            polishRow.addView(TextView(ctx).apply {
-                text = "歌词润色"
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-                setTextColor(onSurfaceColor)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            val switchPolish = MaterialSwitch(ctx).apply {
-                isChecked = FocusPreferences.isAiPolishEnabled(ctx)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dpToPx(16) }
-                setOnCheckedChangeListener { _, checked ->
-                    FocusPreferences.setAiPolishEnabled(ctx, checked)
-                }
-            }
-            polishRow.addView(switchPolish)
-            inner.addView(polishRow)
-
-            inner.addView(createDivider(ctx, dpToPx(6)))
-
-            // 缓存开关
-            val cacheRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(8) }
-            }
-            cacheRow.addView(TextView(ctx).apply {
-                text = "启用缓存"
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-                setTextColor(onSurfaceColor)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            val switchCache = MaterialSwitch(ctx).apply {
-                isChecked = FocusPreferences.isAiCacheEnabled(ctx)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dpToPx(16) }
-                setOnCheckedChangeListener { _, checked ->
-                    FocusPreferences.setAiCacheEnabled(ctx, checked)
-                    updateLyricSourceUi()
-                }
-            }
-            cacheRow.addView(switchCache)
-            inner.addView(cacheRow)
-
-            // Token 显示
-            val tokens = FocusPreferences.getAiTotalTokens(ctx)
-            val tokenLabel = if (tokens > 0) "已消耗 $tokens Token" else "暂无消耗"
-            inner.addView(TextView(ctx).apply {
-                text = "Token: $tokenLabel"
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                setTextColor(variantColor)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(8) }
-            })
-
-            // 缓存显示
-            val translator = AiLyricTranslator(ctx)
-            val cacheBytes = translator.getCacheSizeBytes()
-            val cacheCount = translator.getCacheCount()
-            val cacheKb = cacheBytes / 1024
-            val cacheText = if (cacheCount > 0) "缓存: ${cacheKb}KB / ${cacheCount}条记录" else "缓存: 暂无"
-            inner.addView(TextView(ctx).apply {
-                text = cacheText
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                setTextColor(variantColor)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(8) }
-            })
-
-            // 清缓存按钮
-            inner.addView(MaterialButton(android.view.ContextThemeWrapper(ctx, com.google.android.material.R.style.Widget_Material3_Button_TonalButton)).apply {
-                text = "清除缓存"
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpToPx(12) }
-                if (cacheCount == 0) isEnabled = false
-                setOnClickListener {
-                    AiLyricTranslator(ctx).clearCache()
-                    isEnabled = false
-                    text = "已清除"
-                    updateLyricSourceUi()
-                }
-            })
-
-        card.addView(inner)
-        scrollContent.addView(card)
-    }
-
-    private fun createDivider(ctx: android.content.Context, topMargin: Int): View {
-        return View(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply {
-                this.topMargin = topMargin
-                bottomMargin = topMargin
-            }
-            setBackgroundColor(MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOutlineVariant, "LyricFocus"))
         }
     }
 
     private fun broadcastSettingsChanged(includeLyricSource: Boolean = false) {
-        val ctx = this
         try {
             val base = Intent(FocusPreferences.ACTION_SETTINGS_CHANGED).apply {
-                putExtra(FocusPreferences.EXTRA_FOCUS_ENABLED, FocusPreferences.isFocusEnabled(ctx))
-                putExtra(FocusPreferences.EXTRA_SHOW_IN_SHADE, FocusPreferences.isShowInShade(ctx))
-                putExtra(FocusPreferences.EXTRA_SHOW_ON_ISLAND, FocusPreferences.isShowOnIsland(ctx))
-                putExtra(FocusPreferences.EXTRA_SYNC_ADVANCE_MS, FocusPreferences.getSyncAdvanceMs(ctx))
-                putExtra(FocusPreferences.EXTRA_APP_WHITELIST_ENABLED, FocusPreferences.isAppWhitelistEnabled(ctx))
+                putExtra(FocusPreferences.EXTRA_FOCUS_ENABLED, FocusPreferences.isFocusEnabled(this@LyricSourceActivity))
+                putExtra(FocusPreferences.EXTRA_SHOW_IN_SHADE, FocusPreferences.isShowInShade(this@LyricSourceActivity))
+                putExtra(FocusPreferences.EXTRA_SHOW_ON_ISLAND, FocusPreferences.isShowOnIsland(this@LyricSourceActivity))
+                putExtra(FocusPreferences.EXTRA_SYNC_ADVANCE_MS, FocusPreferences.getSyncAdvanceMs(this@LyricSourceActivity))
+                putExtra(FocusPreferences.EXTRA_APP_WHITELIST_ENABLED, FocusPreferences.isAppWhitelistEnabled(this@LyricSourceActivity))
                 if (includeLyricSource) {
-                    putExtra(FocusPreferences.EXTRA_LYRIC_SOURCE, FocusPreferences.getLyricSource(ctx))
+                    putExtra(FocusPreferences.EXTRA_LYRIC_SOURCE, FocusPreferences.getLyricSource(this@LyricSourceActivity))
                 }
             }
             sendBroadcast(Intent(base).setPackage("com.android.systemui"))

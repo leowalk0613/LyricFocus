@@ -21,9 +21,9 @@
 > - HyperOS **3** → 下载 `LyricFocus.v*.OS3.apk`  
 > 源码分支：`main` = OS4，`hyperos3` = OS3。
 
-[123 网盘](https://1825191091.share.123pan.cn/123pan/jNBsjv-vZrV?pwd=Ifn3) ·
 [GitHub Releases](https://github.com/leowalk0613/LyricFocus/releases/latest) ·
-[Gitee](https://gitee.com/leowalk0613/LyricFocus)
+[Gitee](https://gitee.com/leowalk0613/LyricFocus) ·
+[移动网盘](https://yun.139.com/shareweb/#/w/i/2yA8R53NqLh5z)
 
 </div>
 

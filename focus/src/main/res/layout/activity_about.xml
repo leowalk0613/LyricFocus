@@ -169,13 +169,13 @@
                             android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                         <TextView
-                            android:id="@+id/btn_123pan"
+                            android:id="@+id/btn_139pan"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="16dp"
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="4dp"
-                            android:text="123网盘"
+                            android:text="移动网盘"
                             android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                     </LinearLayout>

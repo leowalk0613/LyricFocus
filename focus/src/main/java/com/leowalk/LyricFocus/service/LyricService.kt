@@ -1,4 +1,4 @@
-﻿package com.leowalk.LyricFocus.service
+package com.leowalk.LyricFocus.service
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -61,6 +61,8 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         const val EXTRA_LYRIC_JSON = "lyric_json"
         const val EXTRA_OFFSET = "offset"
         const val EXTRA_SYNC_ADVANCE = "sync_advance"
+        /** AI 译文未到位：焦点通知只显示原文一行，隐藏第二行（含歌手兜底） */
+        const val EXTRA_SINGLE_LINE_ONLY = "single_line_only"
 
         private const val PACKAGE_SYSTEMUI = "com.android.systemui"
         private const val MIN_SCHEDULE_MS = 100L
@@ -108,6 +110,16 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         var currentPlaybackPositionMs: Long = 0L
             private set
 
+        /** 当前正在推送的歌词行（诊断页「实时歌词」用，与焦点通知实际显示保持一致） */
+        @Volatile
+        var currentLiveLyricText: String = ""
+            private set
+
+        /** 焦点通知第二行：有翻译时是译文，否则是下一句 */
+        @Volatile
+        var currentLiveLyricSecond: String = ""
+            private set
+
         fun start(context: Context) {
             val intent = Intent(context, LyricService::class.java)
             intent.action = ACTION_START
@@ -142,10 +154,15 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
     private var currentAlbumArtKey: String = ""
     private var isPlaying = false
     private var currentPosition: Long = 0
+    /** 本轮推送是否处于「AI 译文未到、只显示原文」状态 */
+    private var currentSingleLineOnly: Boolean = false
     private var lastUpdateTime: Long = 0
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
     private var fetchLyricJob: Job? = null
+    private var aiProcessJob: Job? = null
+    private var lyriconAiKey: String = ""
+    private var lastSongStartMs: Long = 0L
     private var albumArtRetryJob: Job? = null
     /** 切歌代际：旧 HTTP 请求返回后若 generation 不匹配则丢弃，避免 B 覆盖 C */
     private var lyricGeneration: Int = 0
@@ -558,6 +575,21 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         scheduleNextLyricUpdate()
     }
 
+    /**
+     * AI 翻译开着、API 已配置，但当前行还没有译文时，只显示原文一行，
+     * 避免「下一句原文」被当成译文顶在第二行；译文（含缓存命中）到达后自动恢复两行。
+     */
+    private fun isAiTranslationPending(
+        lyricInfo: LyricInfo,
+        position: Long,
+        syncAdvanceMs: Long
+    ): Boolean {
+        if (!FocusPreferences.isAiTranslateEnabled(this)) return false
+        if (!FocusPreferences.isAiApiConfigured(this)) return false
+        if (lyricInfo.lines.isEmpty()) return false
+        return lyricInfo.getCurrentTranslation(position, syncAdvanceMs).isNullOrBlank()
+    }
+
     private fun updateNotification() {
         if (!isCurrentAppAllowed()) {
             clearLyricStateForBlockedApp()
@@ -570,6 +602,8 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
 
         val syncAdvanceMs = effectiveSyncAdvanceMs()
         val currentLine = currentLyricInfo.getCurrentLine(currentPosition, syncAdvanceMs)
+        currentSingleLineOnly = currentLine != null &&
+            isAiTranslationPending(currentLyricInfo, currentPosition, syncAdvanceMs)
         val currentLyricText: String
         val secondLineText: String
         val lineTranslation: String?
@@ -583,7 +617,7 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         } else {
             currentLyricText = currentLine?.text?.ifBlank { "\u266A" } ?: "\u266A"
             lineTranslation = currentLyricInfo.getCurrentTranslation(currentPosition, syncAdvanceMs)
-            secondLineText = currentLyricInfo.getSecondLineText(
+            secondLineText = if (currentSingleLineOnly) "" else currentLyricInfo.getSecondLineText(
                 currentPosition,
                 syncAdvanceMs,
                 lyricNotificationManager.buildSongSubtitle(currentTitle, currentArtist)
@@ -594,6 +628,9 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         if (pushSeq != lyricGeneration) {
             return
         }
+
+        currentLiveLyricText = currentLyricText
+        currentLiveLyricSecond = secondLineText
 
         if (aodchangeRenderMode) {
             // aodchange 外部渲染：仅推送歌词数据，不更新前台歌词通知
@@ -633,6 +670,24 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         }
         lastBroadcastLyric = ""
         lastBroadcastSecond = ""
+
+        if (aodchangeRenderMode) {
+            // 接收端（AodChange 等）进程重启后会丢掉内存中的全量时间轴，而发送端去重状态仍在，
+            // 同一首歌不会自动补发 ctx，导致歌词空白直到换歌/换源。
+            // resync 必须重置去重并强制重推一次（暂停时也推，保证 AOD 一进来就有词）。
+            externalLyricPusher.resetDedup()
+            externalLyricPusher.invalidateDiscovery()
+            if (currentTitle.isBlank()) refreshMetadataFromMonitor()
+            if (currentTitle.isBlank()) return
+            if (currentLyricInfo.isEmpty) {
+                fetchLyric(currentTitle, currentArtist)
+            } else {
+                updateNotification()
+            }
+            Log.d(TAG, "Focus state resynced (aodchange), playing=$isPlaying title=$currentTitle")
+            return
+        }
+
         when {
             !isPlaying -> return
             currentTitle.isBlank() -> refreshMetadataFromMonitor()
@@ -684,6 +739,8 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         }
         val syncAdvanceMs = effectiveSyncAdvanceMs()
         val currentLine = currentLyricInfo.getCurrentLine(currentPosition, syncAdvanceMs)
+        currentSingleLineOnly = currentLine != null &&
+            isAiTranslationPending(currentLyricInfo, currentPosition, syncAdvanceMs)
         val lyricText: String
         val secondLineText: String
         val lineTranslation: String?
@@ -697,7 +754,7 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         } else {
             lyricText = currentLine?.text ?: "\u266A"
             lineTranslation = currentLyricInfo.getCurrentTranslation(currentPosition, syncAdvanceMs)
-            secondLineText = currentLyricInfo.getSecondLineText(
+            secondLineText = if (currentSingleLineOnly) "" else currentLyricInfo.getSecondLineText(
                 currentPosition,
                 syncAdvanceMs,
                 lyricNotificationManager.buildSongSubtitle(currentTitle, currentArtist)
@@ -797,6 +854,7 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
                 setPackage(packageName)
                 putExtra(EXTRA_LYRIC_TEXT, lyricText)
                 putExtra(EXTRA_SECOND_LINE, secondLine)
+                putExtra(EXTRA_SINGLE_LINE_ONLY, currentSingleLineOnly)
                 putExtra(EXTRA_LINE_TRANSLATION, lineTranslation)
                 putExtra(EXTRA_TITLE, currentTitle)
                 putExtra(EXTRA_ARTIST, currentArtist)
@@ -828,6 +886,8 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         val syncAdvanceMs = effectiveSyncAdvanceMs()
         val lyricJson = lyricInfo.toJson()
         val currentLine = lyricInfo.getCurrentLine(currentPosition, syncAdvanceMs)
+        currentSingleLineOnly = currentLine != null &&
+            isAiTranslationPending(lyricInfo, currentPosition, syncAdvanceMs)
         val currentLyricText: String
         val secondLineText: String
         val lineTranslation: String?
@@ -841,7 +901,7 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         } else {
             currentLyricText = currentLine?.text?.takeIf { it.isNotBlank() } ?: "\u266A"
             lineTranslation = lyricInfo.getCurrentTranslation(currentPosition, syncAdvanceMs)
-            secondLineText = lyricInfo.getSecondLineText(
+            secondLineText = if (currentSingleLineOnly) "" else lyricInfo.getSecondLineText(
                 currentPosition,
                 syncAdvanceMs,
                 lyricNotificationManager.buildSongSubtitle(title, artist)
@@ -903,6 +963,7 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
                 putExtra(EXTRA_SYNC_ADVANCE, syncAdvanceMs)
                 putExtra(EXTRA_LYRIC_TEXT, lyricText)
                 putExtra(EXTRA_SECOND_LINE, secondLineText)
+                putExtra(EXTRA_SINGLE_LINE_ONLY, currentSingleLineOnly)
                 putExtra(EXTRA_LINE_TRANSLATION, lineTranslation)
                 putExtra(EXTRA_MUSIC_PACKAGE, musicPackage)
                 putExtra(EXTRA_FORCE_RESYNC, forceResync)
@@ -1316,6 +1377,7 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
     private fun fetchLyric(title: String, artist: String) {
         fetchLyricJob?.cancel()
         stopRealtimeBridges()
+        handleSongSwitchForAi()
 
         if (title.isEmpty() || !isCurrentAppAllowed()) {
             currentLyricInfo = LyricInfo.EMPTY
@@ -1408,38 +1470,8 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
                 val applyArtist = currentArtist
                 if (lyricInfo != null && !lyricInfo.isEmpty) {
                     applyLyricResult(lyricInfo, applyTitle, applyArtist)
-
-                    if (FocusPreferences.isAiTranslateEnabled(this@LyricService)) {
-                        try {
-                            val translated = lyricManager.translateWithAi(lyricInfo, applyTitle, applyArtist)
-                            ensureActive()
-                            if (isStaleLyricFetch(generation, applyTitle, applyArtist)) return@launch
-                            Log.d(TAG, "AI translate: sameRef=${translated === lyricInfo} hasTrans=${translated.lines.any { it.translation != null }} lines=${translated.lines.size}")
-                            if (translated !== lyricInfo) {
-                                applyLyricResult(translated, applyTitle, applyArtist)
-                                lyricInfo = translated
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.e(TAG, "AI translate error", e)
-                        }
-                    }
-
-                    if (FocusPreferences.isAiPolishEnabled(this@LyricService)) {
-                        try {
-                            val polished = lyricManager.polishWithAi(lyricInfo, applyTitle, applyArtist)
-                            ensureActive()
-                            if (isStaleLyricFetch(generation, applyTitle, applyArtist)) return@launch
-                            if (polished !== lyricInfo) {
-                                applyLyricResult(polished, applyTitle, applyArtist)
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.e(TAG, "AI polish error", e)
-                        }
-                    }
+                    // AI 后处理放到独立 job：切歌时 fetchLyricJob 被取消也不影响它跑完进缓存
+                    startAiPostProcess(lyricInfo, applyTitle, applyArtist)
                 } else {
                     if (isStaleLyricFetch(generation, applyTitle, applyArtist)) return@launch
                     clearLyricResult()
@@ -1579,6 +1611,8 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         currentFetchedLyricAlbum = ""
         currentLyricHasTranslation = false
         currentLyricFromAi = false
+        currentLiveLyricText = ""
+        currentLiveLyricSecond = ""
     }
 
     private val superLyricCb = object : com.leowalk.LyricFocus.lyric.SuperLyricBridge.Callback {
@@ -1624,8 +1658,10 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
                 }
             }
             Log.d(TAG, "Lyricon song: ${lyricInfo.title}, ${lyricInfo.lines.size} lines")
-            applyLyricResult(lyricInfo, lyricInfo.title.ifBlank { currentTitle },
-                lyricInfo.artist.ifBlank { currentArtist })
+            val applyTitle = lyricInfo.title.ifBlank { currentTitle }
+            val applyArtist = lyricInfo.artist.ifBlank { currentArtist }
+            applyLyricResult(lyricInfo, applyTitle, applyArtist)
+            applyAiToRealtimeLyric(lyricInfo, applyTitle, applyArtist)
         }
 
         override fun onStop() {
@@ -1633,9 +1669,83 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         }
     }
 
+    /** Lyricon 桥接回调不走 fetchLyric 的 AI 后处理，这里补一次；同一首歌多次回调按 key 去重 */
+    private fun applyAiToRealtimeLyric(lyricInfo: LyricInfo, title: String, artist: String) {
+        val aiTranslate = FocusPreferences.isAiTranslateEnabled(this)
+        val aiPolish = FocusPreferences.isAiPolishEnabled(this)
+        if (!aiTranslate && !aiPolish) return
+        if (title != currentTitle || artist != currentArtist) {
+            Log.d(TAG, "Lyricon AI skipped: title mismatch '$title/$artist' vs '$currentTitle/$currentArtist'")
+            return
+        }
+        val key = "$title|$artist|${lyricInfo.lines.size}|${lyricInfo.lines.firstOrNull()?.text}|$aiTranslate|$aiPolish"
+        if (key == lyriconAiKey) {
+            Log.d(TAG, "Lyricon AI skipped: same song key already processed")
+            return
+        }
+        lyriconAiKey = key
+        startAiPostProcess(lyricInfo, title, artist)
+    }
+
     private fun stopRealtimeBridges() {
         superLyricBridge.stop()
         if (::lyriconBridge.isInitialized) lyriconBridge.stop()
+    }
+
+    /**
+     * 切歌处理：间隔小于设置阈值时取消上一首还在跑的 AI 请求（省 token）；
+     * 停留够久则让它跑完——结果由 translator 写进磁盘缓存，切回来能秒出。
+     */
+    private fun handleSongSwitchForAi() {
+        val now = SystemClock.elapsedRealtime()
+        val previousStart = lastSongStartMs
+        lastSongStartMs = now
+        val job = aiProcessJob ?: return
+        if (!job.isActive) return
+        val threshold = FocusPreferences.getAiFastSwitchCancelMs(this)
+        val gap = now - previousStart
+        if (previousStart > 0L && gap < threshold) {
+            Log.i(TAG, "Fast switch after ${gap}ms (< ${threshold}ms): cancel in-flight AI")
+            job.cancel()
+            aiProcessJob = null
+        } else {
+            Log.i(TAG, "Song stayed ${gap}ms (>= ${threshold}ms): let AI finish and cache")
+        }
+    }
+
+    /**
+     * AI 后处理独立成一个 job：不属于 fetchLyricJob，切歌取消由 [handleSongSwitchForAi] 决定，
+     * 因此「停留够久」的请求能完整跑完并落缓存；结果是否应用由 applyLyricResult 的 title 校验兜底。
+     */
+    private fun startAiPostProcess(lyricInfo: LyricInfo, title: String, artist: String) {
+        val aiTranslate = FocusPreferences.isAiTranslateEnabled(this)
+        val aiPolish = FocusPreferences.isAiPolishEnabled(this)
+        if (!aiTranslate && !aiPolish) return
+        Log.i(TAG, "AI post-process start: title=$title lines=${lyricInfo.lines.size} translate=$aiTranslate polish=$aiPolish")
+        aiProcessJob = serviceScope.launch {
+            try {
+                var result = lyricInfo
+                if (aiTranslate) {
+                    val translated = lyricManager.translateWithAi(result, title, artist)
+                    if (translated !== result) {
+                        applyLyricResult(translated, title, artist, restartTicker = false)
+                        result = translated
+                    }
+                }
+                if (aiPolish) {
+                    val polished = lyricManager.polishWithAi(result, title, artist)
+                    if (polished !== result) {
+                        applyLyricResult(polished, title, artist, restartTicker = false)
+                    }
+                }
+                Log.i(TAG, "AI post-process done: title=$title source=${result.source}")
+            } catch (e: CancellationException) {
+                Log.i(TAG, "AI post-process cancelled: title=$title")
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "AI post-process failed: title=$title", e)
+            }
+        }
     }
 
     private fun sendLoadingStateToSystemUI(title: String, artist: String) {
