@@ -5,18 +5,25 @@ import android.util.Log
 import com.leowalk.LyricFocus.FocusPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 class AiLyricTranslator(context: Context) {
 
     private val appContext = context.applicationContext
-    private val client = HttpClient.instance
+    private val client = HttpClient.aiInstance
     private val cacheDir = File(appContext.cacheDir, "AiLyricCache").also { it.mkdirs() }
     private val memoryCache = mutableMapOf<String, LyricInfo>()
     private val inFlightKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
@@ -41,13 +48,21 @@ class AiLyricTranslator(context: Context) {
 
         val translateAll = FocusPreferences.isAiTranslateAllLyrics(appContext)
         if (!translateAll && lyricInfo.lines.any { !it.translation.isNullOrBlank() }) {
+            Log.d("LyricFocusAI", "AI translate skipped: 已有译文且未开强制翻译 title=$title")
             return lyricInfo
         }
 
-        val cacheKey = buildCacheKey(title, artist, lyricInfo, translateAll, "translate")
-        memoryCache[cacheKey]?.let { return it }
+        val cacheKey = buildCacheKey(title, artist, lyricInfo, "translate")
+        memoryCache[cacheKey]?.let {
+            Log.d("LyricFocusAI", "AI translate skipped: memory cache hit title=$title")
+            return it
+        }
         if (FocusPreferences.isAiCacheEnabled(appContext)) {
-            loadCached(cacheKey)?.let { memoryCache[cacheKey] = it; return it }
+            loadCached(cacheKey)?.let {
+                Log.d("LyricFocusAI", "AI translate skipped: disk cache hit title=$title")
+                memoryCache[cacheKey] = it
+                return it
+            }
         }
 
         if (!inFlightKeys.add(cacheKey)) {
@@ -58,6 +73,7 @@ class AiLyricTranslator(context: Context) {
             val translated = requestTranslation(lyricInfo, title, artist)
             if (translated == null) {
                 // API call failed: clear cache entry so next attempt retries
+                Log.w("LyricFocusAI", "AI translate failed: request error or merge failed title=$title")
                 memoryCache.remove(cacheKey)
                 return lyricInfo
             }
@@ -82,7 +98,7 @@ class AiLyricTranslator(context: Context) {
         }
         if (lyricInfo.lines.isEmpty()) return lyricInfo
 
-        val cacheKey = buildCacheKey(title, artist, lyricInfo, false, "polish")
+        val cacheKey = buildCacheKey(title, artist, lyricInfo, "polish")
         memoryCache[cacheKey]?.let { return it }
         if (FocusPreferences.isAiCacheEnabled(appContext)) {
             loadCached(cacheKey)?.let { memoryCache[cacheKey] = it; return it }
@@ -108,6 +124,29 @@ class AiLyricTranslator(context: Context) {
         return FocusPreferences.getAiApiKey(appContext).isNotBlank() &&
             FocusPreferences.getAiApiBaseUrl(appContext).isNotBlank() &&
             FocusPreferences.getAiApiModel(appContext).isNotBlank()
+    }
+
+    /**
+     * 可取消的请求。AI 是整首歌的长请求，切歌太快时需要真正掐断连接：
+     * 阻塞式 execute() 不响应协程取消，这里改用 enqueue + suspendCancellableCoroutine，
+     * 协程一取消就 call.cancel()。
+     */
+    private suspend fun executeCancellable(request: Request): Response = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        cont.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (cont.isActive) {
+                    cont.resume(response)
+                } else {
+                    runCatching { response.close() }
+                }
+            }
+        })
     }
 
     suspend fun testConnectivity(config: ApiConfig): ConnectivityResult = withContext(Dispatchers.IO) {
@@ -139,7 +178,7 @@ class AiLyricTranslator(context: Context) {
             .build()
 
         try {
-            client.newCall(request).execute().use { response ->
+            executeCancellable(request).use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     val detail = extractErrorMessage(body)?.let { "：$it" }.orEmpty()
@@ -164,6 +203,11 @@ class AiLyricTranslator(context: Context) {
         artist: String
     ): LyricInfo? {
         val payload = buildTranslationPayload(lyricInfo, title, artist)
+        Log.d(
+            "LyricFocusAI",
+            "AI translate request: model=${FocusPreferences.getAiApiModel(appContext)} " +
+                "lines=${lyricInfo.lines.size} chars=${payload.toString().length} title=$title"
+        )
         val request = Request.Builder()
             .url(resolveChatCompletionsUrl(FocusPreferences.getAiApiBaseUrl(appContext)))
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
@@ -172,7 +216,7 @@ class AiLyricTranslator(context: Context) {
             .header("User-Agent", "LyricFocus/1.6.2")
             .build()
 
-        client.newCall(request).execute().use { response ->
+        executeCancellable(request).use { response ->
             if (!response.isSuccessful) {
                 Log.w("LyricFocusAI", "AI translate HTTP ${response.code}: ${response.body?.string()?.take(200)}")
                 return null
@@ -193,8 +237,19 @@ class AiLyricTranslator(context: Context) {
                     FocusPreferences.addAiTokens(appContext, totalTokens)
                 }
             }
+            val finishReason = json.optJSONArray("choices")
+                ?.optJSONObject(0)?.optString("finish_reason").orEmpty()
+            Log.d(
+                "LyricFocusAI",
+                "AI translate response: finish=$finishReason contentLen=${content.length} title=$title"
+            )
             val result = mergeTranslation(lyricInfo, content)
-            if (result == null) Log.w("LyricFocusAI", "AI translate: mergeTranslation returned null")
+            if (result == null) {
+                Log.w("LyricFocusAI", "AI translate: mergeTranslation returned null, raw=${content.take(160)}")
+            } else {
+                val hit = result.lines.count { !it.translation.isNullOrBlank() }
+                Log.i("LyricFocusAI", "AI translate ok: $hit/${lyricInfo.lines.size} lines title=$title")
+            }
             return result
         }
     }
@@ -213,7 +268,7 @@ class AiLyricTranslator(context: Context) {
             .header("User-Agent", "LyricFocus/1.6.2")
             .build()
 
-        client.newCall(request).execute().use { response ->
+        executeCancellable(request).use { response ->
             if (!response.isSuccessful) {
                 Log.w("LyricFocusAI", "AI polish HTTP ${response.code}: ${response.body?.string()?.take(200)}")
                 return null
@@ -266,7 +321,8 @@ class AiLyricTranslator(context: Context) {
         title: String,
         artist: String
     ): JSONObject {
-        val systemPrompt = """
+        val systemPrompt = withCustomInstruction(
+            """
             你是歌词润色助手。请对提供的 LRC 歌词进行格式统一和语言润色：
             1. 严格保留原有时间轴标签 [mm:ss.xx]
             2. 统一标点符号（中文歌词用中文标点，外语歌词保留原标点）
@@ -274,7 +330,8 @@ class AiLyricTranslator(context: Context) {
             4. 删除歌词开头的歌曲名/歌手名/作词作曲信息
             5. 不要省略任何一行，不要合并行
             6. 最终结果放在 [FINAL] 与 [/FINAL] 之间，且仍为完整 LRC 文本
-        """.trimIndent()
+            """.trimIndent()
+        )
 
         val userPrompt = buildString {
             append("歌曲：").append(title)
@@ -307,7 +364,8 @@ class AiLyricTranslator(context: Context) {
         artist: String
     ): JSONObject {
         val targetLang = FocusPreferences.getAiTargetLanguage(appContext)
-        val systemPrompt = """
+        val systemPrompt = withCustomInstruction(
+            """
             你是歌词翻译助手。请将用户提供的 LRC 歌词翻译成$targetLang。
             要求：
             1. 严格保留原有时间轴标签，格式如 [mm:ss.xx]
@@ -315,7 +373,8 @@ class AiLyricTranslator(context: Context) {
             3. 不要省略任何一行，不要合并行
             4. 若原文已是$targetLang，则原样返回
             5. 最终译文放在 [FINAL] 与 [/FINAL] 之间，且仍为完整 LRC 文本
-        """.trimIndent()
+            """.trimIndent()
+        )
 
         val userPrompt = buildString {
             append("歌曲：").append(title)
@@ -339,6 +398,20 @@ class AiLyricTranslator(context: Context) {
                     put("content", userPrompt)
                 })
             })
+        }
+    }
+
+    /**
+     * 把用户自定义的「风格指令」追加到系统提示词末尾。
+     * 只做追加，不覆盖内置的格式约束，避免用户指令破坏 LRC 输出规则导致解析失败。
+     */
+    private fun withCustomInstruction(basePrompt: String): String {
+        val custom = FocusPreferences.getAiCustomPrompt(appContext).trim()
+        if (custom.isBlank()) return basePrompt
+        return buildString {
+            append(basePrompt)
+            append("\n\n额外风格要求（在不违反以上规则的前提下优先遵守）：\n")
+            append(custom)
         }
     }
 
@@ -382,20 +455,23 @@ class AiLyricTranslator(context: Context) {
             ?.takeIf { kotlin.math.abs(it.time - time) <= 1500 }
     }
 
+    /**
+     * 缓存身份只认「这首歌 + 翻译还是润色 + 目标语言」：
+     * 换模型、换 Base URL、改风格指令、开关强制翻译都不该让同一首歌重翻一遍。
+     * 目标语言仍然区分，避免切了语言还拿到旧语言的译文；
+     * 想彻底刷新某首歌的风格，用「清除缓存」按钮。
+     */
     private fun buildCacheKey(
         title: String,
         artist: String,
         lyricInfo: LyricInfo,
-        translateAll: Boolean,
         type: String
     ): String {
         return listOf(
             type,
             title,
             artist,
-            FocusPreferences.getAiApiModel(appContext),
             FocusPreferences.getAiTargetLanguage(appContext),
-            if (translateAll) "all" else "missing",
             lyricInfo.lines.size.toString(),
             lyricInfo.lines.firstOrNull()?.text.orEmpty()
         ).joinToString("|")

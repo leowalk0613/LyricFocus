@@ -107,6 +107,12 @@ object FocusPreferences {
     const val PREF_AI_TRANSLATE_ENABLED = "ai_translate_enabled"
     const val PREF_AI_CACHE_ENABLED = "ai_cache_enabled"
     const val PREF_AI_CACHE_SIZE = "ai_cache_size_bytes"
+    const val PREF_AI_CUSTOM_PROMPT = "ai_custom_prompt"
+    /** 切歌间隔小于该值时，取消上一首还在跑的 AI 请求 */
+    const val PREF_AI_FAST_SWITCH_CANCEL_MS = "ai_fast_switch_cancel_ms"
+    const val DEFAULT_AI_FAST_SWITCH_CANCEL_MS = 5_000L
+    const val MIN_AI_FAST_SWITCH_CANCEL_MS = 1_000L
+    const val MAX_AI_FAST_SWITCH_CANCEL_MS = 20_000L
     const val PREF_LOCAL_LRC_BOOTSTRAPPED = "local_lrc_bootstrapped"
     const val PREF_HIDE_DESKTOP_ICON = "hide_desktop_icon"
 
@@ -472,6 +478,43 @@ object FocusPreferences {
             .apply()
     }
 
+    /** 自定义风格指令：追加到翻译/润色的系统提示词末尾，供用户定制文风 */
+    fun getAiCustomPrompt(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(PREF_AI_CUSTOM_PROMPT, "")
+            .orEmpty()
+    }
+
+    fun setAiCustomPrompt(context: Context, value: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(PREF_AI_CUSTOM_PROMPT, value.trim())
+            .apply()
+    }
+
+    /** API 三要素是否齐全：AI 开关打开但没配置时不该被当成「翻译进行中」 */
+    fun isAiApiConfigured(context: Context): Boolean {
+        return getAiApiKey(context).isNotBlank() &&
+            getAiApiBaseUrl(context).isNotBlank() &&
+            getAiApiModel(context).isNotBlank()
+    }
+
+    fun getAiFastSwitchCancelMs(context: Context): Long {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(PREF_AI_FAST_SWITCH_CANCEL_MS, DEFAULT_AI_FAST_SWITCH_CANCEL_MS)
+            .coerceIn(MIN_AI_FAST_SWITCH_CANCEL_MS, MAX_AI_FAST_SWITCH_CANCEL_MS)
+    }
+
+    fun setAiFastSwitchCancelMs(context: Context, ms: Long) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(
+                PREF_AI_FAST_SWITCH_CANCEL_MS,
+                ms.coerceIn(MIN_AI_FAST_SWITCH_CANCEL_MS, MAX_AI_FAST_SWITCH_CANCEL_MS)
+            )
+            .apply()
+    }
+
     fun isHideDesktopIcon(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(PREF_HIDE_DESKTOP_ICON, false)
@@ -546,19 +589,18 @@ object FocusPreferences {
             .getBoolean(PREF_FOCUS_ENABLED, true)
     }
 
+    fun setFocusEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(PREF_FOCUS_ENABLED, enabled)
+            .apply()
+    }
     /** OS3：首次安装时默认打开焦点通知（prefs 无该键时写入 true） */
     fun ensureFocusEnabledDefault(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.contains(PREF_FOCUS_ENABLED)) {
             prefs.edit().putBoolean(PREF_FOCUS_ENABLED, true).commit()
         }
-    }
-
-    fun setFocusEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(PREF_FOCUS_ENABLED, enabled)
-            .apply()
     }
 
     fun isShowInShade(context: Context): Boolean = false

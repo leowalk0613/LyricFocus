@@ -66,12 +66,12 @@
                 android:textColor="?attr/colorOnSurfaceVariant" />
 
             <TextView
-                android:id="@+id/tv_dl_123pan"
+                android:id="@+id/tv_dl_139pan"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:clickable="true"
                 android:focusable="true"
-                android:text="123云盘"
+                android:text="移动网盘"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="?attr/colorPrimary"
                 android:background="?attr/selectableItemBackgroundBorderless"

@@ -27,6 +27,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.leowalk.LyricFocus.FocusPreferences
 import com.leowalk.LyricFocus.R
+import com.leowalk.LyricFocus.util.AppLinks
+import com.leowalk.LyricFocus.util.ClipboardHelper
 import com.leowalk.LyricFocus.util.LyricFocusLogFilter
 import com.leowalk.LyricFocus.util.RootHelper
 import java.io.BufferedReader
@@ -106,9 +108,9 @@ class AboutFragment : Fragment(R.layout.activity_about) {
     }
 
     private fun setupLinks(view: View) {
-        setupHyperlink(view.findViewById(R.id.btn_github_repo), "https://github.com/leowalk0613/LyricFocus")
-        setupHyperlink(view.findViewById(R.id.btn_gitee_repo), "https://gitee.com/leowalk0613/LyricFocus")
-        setupHyperlink(view.findViewById(R.id.btn_123pan), "https://1825191091.share.123pan.cn/123pan/jNBsjv-vZrV?pwd=Ifn3")
+        setupHyperlink(view.findViewById(R.id.btn_github_repo), AppLinks.GITHUB_REPO)
+        setupHyperlink(view.findViewById(R.id.btn_gitee_repo), AppLinks.GITEE_REPO)
+        setupHyperlink(view.findViewById(R.id.btn_139pan), AppLinks.CLOUD_SHARE, copyOnClick = true)
 
         view.findViewById<MaterialButton>(R.id.btn_github_issue).setOnClickListener {
             openUrl("https://github.com/leowalk0613/LyricFocus/issues")
@@ -131,9 +133,16 @@ class AboutFragment : Fragment(R.layout.activity_about) {
         }
     }
 
-    private fun setupHyperlink(textView: TextView, url: String) {
+    private fun setupHyperlink(
+        textView: TextView,
+        url: String,
+        copyOnClick: Boolean = false
+    ) {
         textView.setTextColor(MaterialColors.getColor(requireContext(), com.google.android.material.R.attr.colorPrimary, "LyricFocus"))
-        textView.setOnClickListener { openUrl(url) }
+        textView.setOnClickListener {
+            openUrl(url)
+            if (copyOnClick) ClipboardHelper.copy(requireContext(), url)
+        }
     }
 
     private fun showContactEmailDialog() {

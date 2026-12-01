@@ -73,11 +73,11 @@
 
                             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="歌词获取源" android:textAppearance="?attr/textAppearanceBodyLarge"/>
 
-                            <TextView android:id="@+id/tv_lyric_source_mode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
+                            <TextView android:id="@+id/tv_lyric_source_dropdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:background="@drawable/bg_lyric_source_dropdown" android:drawableEnd="@drawable/ic_expand_more" android:drawablePadding="4dp" android:drawableTint="?attr/colorPrimary" android:gravity="center_vertical" android:minHeight="30dp" android:paddingHorizontal="10dp" android:paddingVertical="4dp" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorPrimary"/>
 
                         </LinearLayout>
 
-                        <com.google.android.material.button.MaterialButton android:id="@+id/btn_manage_lyric_source" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="管理"/>
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btn_manage_lyric_source" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="设置"/>
 
                     </LinearLayout>
 

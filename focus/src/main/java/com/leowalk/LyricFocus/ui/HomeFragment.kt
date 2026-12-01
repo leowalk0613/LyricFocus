@@ -25,7 +25,9 @@ import com.leowalk.LyricFocus.NotificationPermissionHelper
 import com.leowalk.LyricFocus.R
 import com.leowalk.LyricFocus.service.LyricService
 import com.leowalk.LyricFocus.service.MusicMonitorService
+import com.leowalk.LyricFocus.util.AppLinks
 import com.leowalk.LyricFocus.util.AutostartHelper
+import com.leowalk.LyricFocus.util.ClipboardHelper
 import com.leowalk.LyricFocus.util.InstalledAppsHelper
 import com.leowalk.LyricFocus.util.RootHelper
 import com.leowalk.LyricFocus.util.UpdateChecker
@@ -41,7 +43,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private lateinit var btnManageLyricSource: MaterialButton
     private lateinit var sliderSyncAdvance: Slider
     private lateinit var tvSyncAdvanceValue: TextView
-    private lateinit var tvLyricSourceMode: TextView
+    private lateinit var tvLyricSourceDropdown: TextView
     private lateinit var tvServiceStatus: TextView
     private lateinit var cardServiceStatus: com.google.android.material.card.MaterialCardView
     private lateinit var btnUsageHelp: ImageButton
@@ -137,7 +139,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         btnManageLyricSource = view.findViewById(R.id.btn_manage_lyric_source)
         sliderSyncAdvance = view.findViewById(R.id.slider_sync_advance)
         tvSyncAdvanceValue = view.findViewById(R.id.tv_sync_advance_value)
-        tvLyricSourceMode = view.findViewById(R.id.tv_lyric_source_mode)
+        tvLyricSourceDropdown = view.findViewById(R.id.tv_lyric_source_dropdown)
         tvServiceStatus = view.findViewById(R.id.tv_service_status)
         cardServiceStatus = view.findViewById(R.id.card_service_status)
         tvStatusAodMode = view.findViewById(R.id.tv_status_aod_mode)
@@ -161,7 +163,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** 播放方式单选：关闭 / 焦点通知 / 万象息屏 / 外部渲染，写回原来三个 prefs 键。 */
     private fun openPermissions() {
         (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title = "权限与兼容"
-        parentFragmentManager.beginTransaction()
+        PageTransitions.push(parentFragmentManager.beginTransaction())
             .replace(R.id.nav_host_fragment, PermissionsFragment())
             .addToBackStack("permissions")
             .commit()
@@ -242,6 +244,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         btnManageLyricSource.setOnClickListener {
             startActivity(Intent(requireContext(), com.leowalk.LyricFocus.LyricSourceActivity::class.java))
         }
+        LyricSourcePicker.bind(tvLyricSourceDropdown) { picked ->
+            if (picked != FocusPreferences.getLyricSource(requireContext())) {
+                FocusPreferences.setLyricSource(requireContext(), picked)
+                broadcastSettingsChanged(includeLyricSource = true)
+                updateStatus()
+            }
+            updateLyricSourceUi()
+        }
         sliderSyncAdvance.addOnChangeListener { _, value, fromUser ->
             if (!fromUser || isSyncAdvanceSliderUpdating) return@addOnChangeListener
             tvSyncAdvanceValue.text = FocusPreferences.formatSyncAdvanceLabel(value.toLong())
@@ -261,9 +271,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun updateLyricSourceUi() {
-        val ctx = requireContext()
-        val source = FocusPreferences.getLyricSource(ctx)
-        tvLyricSourceMode.text = FocusPreferences.formatLyricSourceLabel(source)
+        LyricSourcePicker.render(tvLyricSourceDropdown)
     }
 
     private fun buildAodModeLabel(ctx: android.content.Context): String {
@@ -617,7 +625,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         if (!isAdded) return
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("下载渠道")
-            .setItems(arrayOf("GitHub", "Gitee", "123网盘")) { _, which ->
+            .setItems(arrayOf("GitHub", "Gitee", "移动网盘")) { _, which ->
                 when (which) {
                     0 -> openUrl(
                         info.githubUrl
@@ -627,7 +635,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                         info.giteeUrl
                             ?: "https://gitee.com/leowalk0613/LyricFocus/releases"
                     )
-                    2 -> openUrl("https://1825191091.share.123pan.cn/123pan/jNBsjv-vZrV?pwd=Ifn3")
+                    2 -> {
+                        openUrl(AppLinks.CLOUD_SHARE)
+                        ClipboardHelper.copy(requireContext(), AppLinks.CLOUD_SHARE)
+                    }
                 }
             }
             .setNegativeButton("取消", null)

@@ -37,21 +37,19 @@
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/bottom_nav_card"
-            android:layout_width="216dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             app:cardBackgroundColor="?attr/colorSurfaceContainerHighest"
-            app:cardCornerRadius="26dp"
+            app:cardCornerRadius="32dp"
             app:cardElevation="10dp"
             app:strokeWidth="0dp">
 
-            <LinearLayout
-                android:id="@+id/nav_items"
+            <com.leowalk.LyricFocus.ui.FloatingNavBar
+                android:id="@+id/nav_bar"
                 android:layout_width="wrap_content"
-                android:layout_height="56dp"
-                android:layout_gravity="center_horizontal"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp" />
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal" />
 
         </com.google.android.material.card.MaterialCardView>
 
