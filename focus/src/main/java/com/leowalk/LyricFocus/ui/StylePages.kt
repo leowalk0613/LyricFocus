@@ -256,7 +256,7 @@ class StyleAodFragment : Fragment(R.layout.fragment_style_aod) {
         sliderIcon.value = FocusPreferences.getCustomAodTitleIconSize(ctx).toFloat()
         tvIcon.text = FocusPreferences.formatCustomAodTitleIconSizeLabel(sliderIcon.value.roundToInt())
         iconSwitch.isChecked = FocusPreferences.isCustomAodTitleIconEnabled(ctx)
-        iconSection.visibility = if (iconSwitch.isChecked) View.VISIBLE else View.GONE
+        Motion.setExpanded(iconSection, iconSwitch.isChecked)
 
         songGroup.clearChecked(); songGroup2.clearChecked()
         val songTarget = when (FocusPreferences.getCustomAodSongInfo(ctx)) {
@@ -295,7 +295,6 @@ class StyleAodFragment : Fragment(R.layout.fragment_style_aod) {
 
         fun refreshColor() {
             val preset = FocusPreferences.getCustomAodColorMode(ctx) == FocusPreferences.CUSTOM_AOD_COLOR_PRESET
-            paletteSection.visibility = if (preset) View.VISIBLE else View.GONE
             if (preset) {
                 fillPalette(palette, ctx, FocusPreferences.getCustomAodPresetColor(ctx), enabled) { c ->
                     FocusPreferences.setCustomAodPresetColor(ctx, c)
@@ -303,6 +302,8 @@ class StyleAodFragment : Fragment(R.layout.fragment_style_aod) {
                     refreshColor(); notifyStyle(ctx)
                 }
             }
+            // 先填好色板再展开，高度才按真实内容量
+            Motion.setExpanded(paletteSection, preset)
         }
         refreshColor()
 
@@ -326,7 +327,7 @@ class StyleAodFragment : Fragment(R.layout.fragment_style_aod) {
         })
         iconSwitch.setOnCheckedChangeListener { _, c ->
             FocusPreferences.setCustomAodTitleIconEnabled(ctx, c)
-            iconSection.visibility = if (c) View.VISIBLE else View.GONE
+            Motion.setExpanded(iconSection, c)
             notifyStyle(ctx)
         }
         val songListener = { id: Int ->

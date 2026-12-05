@@ -10,7 +10,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.animation.PathInterpolator
+import android.view.animation.Interpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -22,8 +22,8 @@ import com.leowalk.LyricFocus.R
  * 悬浮底栏：常驻图标 + 文字，选中态由一颗滑动胶囊指示。
  *
  * - 宽度固定，切页不改变栏体尺寸
- * - 胶囊在格子之间滑动（340ms 强调曲线），整块覆盖图标与文字
- * - 图标与文字的颜色用 ArgbEvaluator 渐变，不硬切换
+ * - 胶囊在格子之间滑动（200ms，M3 emphasized），整块覆盖图标与文字
+ * - 图标与文字的颜色用 ArgbEvaluator 渐变，与胶囊同一时长落位，不硬切换也不拖尾
  * - 没有涟漪：按压只有触感反馈，不给视觉
  */
 class FloatingNavBar @JvmOverloads constructor(
@@ -67,7 +67,7 @@ class FloatingNavBar @JvmOverloads constructor(
         context, com.google.android.material.R.attr.colorOnSurfaceVariant, 0
     )
 
-    private val emphasized = PathInterpolator(0.2f, 0f, 0f, 1f)
+    private val emphasized: Interpolator = Motion.emphasized(context)
 
     private var selectedIndex = 0
     private var indicator: View? = null
@@ -188,11 +188,15 @@ class FloatingNavBar @JvmOverloads constructor(
 
         if (pill.alpha < 1f) {
             pill.alpha = 0f
-            pill.animate().alpha(1f).setDuration(160L).setInterpolator(emphasized).start()
+            pill.animate()
+                .alpha(1f)
+                .setDuration(Motion.DURATION_CONTROL / 2)
+                .setInterpolator(emphasized)
+                .start()
         }
         pill.animate()
             .x(targetX)
-            .setDuration(340L)
+            .setDuration(Motion.DURATION_CONTROL)
             .setInterpolator(emphasized)
             .withLayer()
             .start()
@@ -218,7 +222,8 @@ class FloatingNavBar @JvmOverloads constructor(
         if (current == target) return
         colorAnimators.remove(key)?.cancel()
         val animator = ValueAnimator.ofObject(ArgbEvaluator(), current, target).apply {
-            duration = 300L
+            duration = Motion.DURATION_CONTROL
+            interpolator = emphasized
             addUpdateListener { apply(it.animatedValue as Int) }
             start()
         }

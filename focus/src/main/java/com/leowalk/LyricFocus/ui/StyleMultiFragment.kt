@@ -29,6 +29,7 @@ class StyleMultiFragment : Fragment(R.layout.fragment_style_multi) {
     private lateinit var rowCurOnly: View
     private lateinit var rowAodOnly: View
     private lateinit var rowSize: View
+    private lateinit var tvCurrentTranslationTitle: TextView
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -48,8 +49,11 @@ class StyleMultiFragment : Fragment(R.layout.fragment_style_multi) {
         rowCurOnly = view.findViewById(R.id.multi_line_current_translation_only_row)
         rowAodOnly = view.findViewById(R.id.aod_multi_line_only_row)
         rowSize = view.findViewById(R.id.multi_line_text_size_row)
+        tvCurrentTranslationTitle = view.findViewById(R.id.multi_line_current_translation_title)
 
         val ctx = requireContext()
+        tvCurrentTranslationTitle.text = if (FocusPreferences.isSwapLyricTranslation(ctx))
+            "仅当前行显示第一行" else "仅当前行显示翻译"
         switchMulti.isChecked = FocusPreferences.isMultiLineLyrics(ctx)
         switchShowTrans.isChecked = FocusPreferences.isMultiLineShowTranslation(ctx)
         switchCurOnly.isChecked = FocusPreferences.isMultiLineCurrentTranslationOnly(ctx)
@@ -64,10 +68,9 @@ class StyleMultiFragment : Fragment(R.layout.fragment_style_multi) {
         switchMulti.setOnCheckedChangeListener { _, checked ->
             FocusPreferences.setMultiLineLyrics(ctx, checked)
             val swap = FocusPreferences.isSwapLyricTranslation(ctx)
-        switchCurOnly.text = if (swap) "仅当前行显示第一行" else "仅当前行显示翻译"
-        switchShowTrans.text = if (swap) "显示翻译歌词" else "显示翻译歌词"
-
-        applyEnabled()
+            // 标题放在行内 TextView 上；开关本身不显示文字，避免和行标题重复
+            tvCurrentTranslationTitle.text = if (swap) "仅当前行显示第一行" else "仅当前行显示翻译"
+            applyEnabled()
             notifyStyle()
         }
         switchShowTrans.setOnCheckedChangeListener { _, checked ->
@@ -105,13 +108,13 @@ class StyleMultiFragment : Fragment(R.layout.fragment_style_multi) {
         switchShowTrans.isEnabled = on
         switchAodOnly.isEnabled = on
         switchCurOnly.isEnabled = on && switchShowTrans.isChecked
-        // 参数行：关闭时整行隐藏（而不是留一堆灰条）
-        rowHeight.visibility = if (on) View.VISIBLE else View.GONE
-        rowSpacing.visibility = if (on) View.VISIBLE else View.GONE
-        rowSize.visibility = if (on) View.VISIBLE else View.GONE
-        rowTranslation.visibility = if (on) View.VISIBLE else View.GONE
-        rowAodOnly.visibility = if (on) View.VISIBLE else View.GONE
-        rowCurOnly.visibility = if (on && switchShowTrans.isChecked) View.VISIBLE else View.GONE
+        // 参数行：关闭时整行收起（高度 + 透明度），而不是一堆灰条瞬间消失
+        Motion.setExpanded(rowHeight, on)
+        Motion.setExpanded(rowSpacing, on)
+        Motion.setExpanded(rowSize, on)
+        Motion.setExpanded(rowTranslation, on)
+        Motion.setExpanded(rowAodOnly, on)
+        Motion.setExpanded(rowCurOnly, on && switchShowTrans.isChecked)
         val alpha = if (on) 1f else 0.38f
         listOf(sliderHeight, sliderSpacing, sliderSize, switchShowTrans, switchAodOnly, switchCurOnly)
             .forEach { it.alpha = if (it.isEnabled) 1f else alpha }

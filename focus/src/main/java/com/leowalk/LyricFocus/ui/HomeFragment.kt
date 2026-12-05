@@ -109,8 +109,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     override fun onResume() {
         super.onResume()
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title =
-            getString(R.string.app_name)
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.let {
+            TitleMotion.set(it, getString(R.string.app_name))
+        }
         bindSyncAdvanceSlider(FocusPreferences.getSyncAdvanceMs(requireContext()))
         updateWhitelistUi()
         updateLyricSourceUi()
@@ -162,7 +163,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     /** 播放方式单选：关闭 / 焦点通知 / 万象息屏 / 外部渲染，写回原来三个 prefs 键。 */
     private fun openPermissions() {
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title = "权限与兼容"
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.let {
+            TitleMotion.set(it, "权限与兼容")
+        }
         PageTransitions.push(parentFragmentManager.beginTransaction())
             .replace(R.id.nav_host_fragment, PermissionsFragment())
             .addToBackStack("permissions")

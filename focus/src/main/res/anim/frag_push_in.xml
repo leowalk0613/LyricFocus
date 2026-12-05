@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    进入二级页 = M3 shared axis X（MaterialSharedAxis.X, forward=true）：
+    新页从右侧 30dp（Material 的 mtrl_transition_shared_axis_slide_distance）滑入并淡入，
+    旧页同时向左滑 30dp 淡出；300ms，进入用 emphasized decelerate。
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/fast_out_slow_in">
+    android:interpolator="@interpolator/motion_emphasized_decelerate">
     <alpha
-        android:duration="280"
+        android:duration="300"
         android:fromAlpha="0.0"
         android:toAlpha="1.0" />
     <translate
-        android:duration="280"
-        android:fromXDelta="20%p"
+        android:duration="300"
+        android:fromXDelta="30dp"
         android:toXDelta="0" />
 </set>

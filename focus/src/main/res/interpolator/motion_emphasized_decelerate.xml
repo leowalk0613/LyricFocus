@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    M3 emphasized decelerate：元素进入（从快到慢，稳稳落位）。
+    cubic-bezier(0.1, 0.7, 0.1, 1)，等同于 Material 的 m3_sys_motion_easing_emphasized_decelerate。
+-->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.1"
+    android:controlX2="0.1"
+    android:controlY1="0.7"
+    android:controlY2="1" />

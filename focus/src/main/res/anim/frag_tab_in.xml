@@ -1,12 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    底部 tab 切换 = M3 fade through（MaterialFadeThrough）：
+    1) 旧页 0~90ms 只淡出、不位移（tab 之间没有前后层级关系，不该有上下/左右滑动）
+    2) 新页从 90ms 开始淡入，同时 0.92 → 1.0 缩放，210ms 落位
+    总时长 300ms；曲线：旧页 emphasized accelerate（让位），新页 emphasized decelerate（落位）
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/fast_out_slow_in">
+    android:interpolator="@interpolator/motion_emphasized_decelerate">
     <alpha
-        android:duration="260"
+        android:duration="210"
         android:fromAlpha="0.0"
+        android:startOffset="90"
         android:toAlpha="1.0" />
-    <translate
-        android:duration="260"
-        android:fromYDelta="12dp"
-        android:toYDelta="0" />
+    <scale
+        android:duration="210"
+        android:fromXScale="0.92"
+        android:fromYScale="0.92"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:startOffset="90"
+        android:toXScale="1.0"
+        android:toYScale="1.0" />
 </set>

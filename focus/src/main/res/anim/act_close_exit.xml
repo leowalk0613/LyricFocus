@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Activity 返回时被关掉的当前页：向右 30dp + 淡出，300ms，emphasized accelerate。
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/fast_out_linear_in">
+    android:interpolator="@interpolator/motion_emphasized_accelerate">
     <alpha
-        android:duration="240"
+        android:duration="300"
         android:fromAlpha="1.0"
-        android:toAlpha="0.7" />
+        android:toAlpha="0.0" />
     <translate
-        android:duration="240"
+        android:duration="300"
         android:fromXDelta="0"
-        android:toXDelta="18%p" />
+        android:toXDelta="30dp" />
 </set>

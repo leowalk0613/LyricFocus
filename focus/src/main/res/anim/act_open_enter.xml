@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Activity 进入 = 与二级页 fragment 同一套 M3 shared axis X：
+    新页从右 30dp 滑入 + 淡入，300ms，emphasized decelerate。
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/fast_out_slow_in">
+    android:interpolator="@interpolator/motion_emphasized_decelerate">
     <alpha
-        android:duration="280"
-        android:fromAlpha="0.7"
+        android:duration="300"
+        android:fromAlpha="0.0"
         android:toAlpha="1.0" />
     <translate
-        android:duration="280"
-        android:fromXDelta="18%p"
+        android:duration="300"
+        android:fromXDelta="30dp"
         android:toXDelta="0" />
 </set>

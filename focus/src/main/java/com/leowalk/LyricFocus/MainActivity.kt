@@ -78,12 +78,34 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         )
 
         setupNavBar()
+        setupBackNavigation()
 
         if (savedInstanceState == null) {
             selectTab(0, animated = false)
         } else {
             selectTab(currentTab, animated = false)
         }
+    }
+
+    /**
+     * 返回键按层级退：二级页 → 二级页所属 tab → 退出。
+     * 之前在「关于」页按返回会直接退出应用，观感上像动画/层级错乱。
+     */
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    supportFragmentManager.backStackEntryCount > 0 ->
+                        supportFragmentManager.popBackStack()
+                    currentTab != 0 -> selectTab(0)
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -138,7 +160,8 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
     }
 
     private fun showFragment(fragment: Fragment, title: String, animated: Boolean = true): Boolean {
-        toolbar.title = title
+        // 标题和内容一起过渡，避免「标题先跳、页面后到」
+        com.leowalk.LyricFocus.ui.TitleMotion.set(toolbar, title, animated)
         supportFragmentManager.commit {
             setReorderingAllowed(true)
             if (animated) com.leowalk.LyricFocus.ui.PageTransitions.tab(this)
@@ -210,9 +233,10 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         wrap.animate()
             .translationY(offset)
             .alpha(if (hidden) 0f else 1f)
-            .setDuration(if (hidden) 220L else 260L)
+            .setDuration(if (hidden) 200L else 260L)
             .setInterpolator(
-                android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                if (hidden) com.leowalk.LyricFocus.ui.Motion.accelerate(this)
+                else com.leowalk.LyricFocus.ui.Motion.decelerate(this)
             )
             .start()
     }
@@ -249,6 +273,11 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
     }
 
     private fun selectTab(index: Int, animated: Boolean = true) {
+        // 切 tab 时清掉二级页的返回栈：否则在那个 tab 上按返回会回到一个「已经离开」的页面
+        val fm = supportFragmentManager
+        if (fm.backStackEntryCount > 0) {
+            fm.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        }
         currentTab = index
         navBar.setSelected(index, animated)
         setNavHidden(false)
