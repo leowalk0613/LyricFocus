@@ -28,6 +28,7 @@ import com.leowalk.LyricFocus.service.LyricService
 import com.leowalk.LyricFocus.service.MusicMonitorService
 import com.leowalk.LyricFocus.ui.LyricSourcePicker
 import com.leowalk.LyricFocus.ui.Motion
+import com.leowalk.LyricFocus.ui.PageTransitions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,6 +132,11 @@ class LyricSourceActivity : AppCompatActivity() {
         super.onResume()
         render()
         debugHandler.post(liveLyricTicker)
+    }
+
+    override fun finish() {
+        PageTransitions.prepareClose(this)
+        super.finish()
     }
 
     override fun onPause() {

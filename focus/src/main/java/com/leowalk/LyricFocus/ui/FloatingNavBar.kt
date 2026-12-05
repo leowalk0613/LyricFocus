@@ -128,7 +128,8 @@ class FloatingNavBar @JvmOverloads constructor(
                 isFocusable = true
                 setOnClickListener {
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    if (index != selectedIndex) onSelected?.invoke(index)
+                    // 同 tab 再点也回调：由宿主决定是回根部还是滚回顶部
+                    onSelected?.invoke(index)
                 }
             }
 

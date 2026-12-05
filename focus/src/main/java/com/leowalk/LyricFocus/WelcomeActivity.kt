@@ -17,6 +17,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.leowalk.LyricFocus.ui.Motion
 import com.leowalk.LyricFocus.util.AutostartHelper
 import com.leowalk.LyricFocus.util.InstalledAppsHelper
 import com.leowalk.LyricFocus.util.RootHelper
@@ -24,6 +25,7 @@ import com.leowalk.LyricFocus.util.RootHelper
 class WelcomeActivity : AppCompatActivity() {
 
     private var currentPage = 0
+    private var switchingPage = false
     private lateinit var pages: List<View>
     private lateinit var dots: List<View>
     private lateinit var btnPrev: MaterialButton
@@ -82,6 +84,19 @@ class WelcomeActivity : AppCompatActivity() {
         showPage(0)
         updatePermissionStatus()
         checkRootAccessAsync()
+
+        // 引导页也是「层级」：返回键先回上一步，回到第一页才退出
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (currentPage > 0) {
+                    showPage(currentPage - 1)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
     }
 
     override fun onResume() {
@@ -91,10 +106,58 @@ class WelcomeActivity : AppCompatActivity() {
     }
 
     private fun showPage(index: Int) {
-        currentPage = index.coerceIn(0, pages.size - 1)
-        pages.forEachIndexed { i, page -> page.visibility = if (i == currentPage) View.VISIBLE else View.GONE }
+        val target = index.coerceIn(0, pages.size - 1)
+        if (target == currentPage) {
+            pages.forEachIndexed { i, page ->
+                page.visibility = if (i == target) View.VISIBLE else View.GONE
+                page.alpha = 1f
+                page.translationX = 0f
+            }
+            updatePageChrome()
+            return
+        }
+        if (switchingPage) return
+        val forward = target > currentPage
+        val outgoing = pages[currentPage]
+        val incoming = pages[target]
+        currentPage = target
+        updatePageChrome()
+
+        // 三页在同一个 LinearLayout 里，同时可见会占两份高度：
+        // 所以按 M3 fade-through 先 90ms 淡出旧页，再 210ms 淡入新页
+        val distance = 30f * resources.displayMetrics.density
+        outgoing.animate().cancel()
+        incoming.animate().cancel()
+        switchingPage = true
+        outgoing.animate()
+            .alpha(0f)
+            .translationX(if (forward) -distance else distance)
+            .setDuration(90L)
+            .setInterpolator(Motion.accelerate(this))
+            .withEndAction {
+                outgoing.visibility = View.GONE
+                outgoing.alpha = 1f
+                outgoing.translationX = 0f
+                incoming.visibility = View.VISIBLE
+                incoming.alpha = 0f
+                incoming.translationX = if (forward) distance else -distance
+                findViewById<androidx.core.widget.NestedScrollView>(R.id.welcome_content)?.scrollTo(0, 0)
+                incoming.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(210L)
+                    .setInterpolator(Motion.decelerate(this))
+                    .withEndAction { switchingPage = false }
+                    .start()
+            }
+            .start()
+    }
+
+    private fun updatePageChrome() {
         dots.forEachIndexed { i, dot ->
-            dot.setBackgroundResource(if (i == currentPage) R.drawable.welcome_dot_active else R.drawable.welcome_dot_inactive)
+            dot.setBackgroundResource(
+                if (i == currentPage) R.drawable.welcome_dot_active else R.drawable.welcome_dot_inactive
+            )
         }
         btnPrev.visibility = if (currentPage == 0) View.INVISIBLE else View.VISIBLE
         btnNext.text = if (currentPage == 2) "进入软件" else "下一步"
@@ -116,7 +179,11 @@ class WelcomeActivity : AppCompatActivity() {
     }
 
     private fun openMainAndFinish() {
-        startActivity(Intent(this, MainActivity::class.java))
+        val intent = Intent(this, MainActivity::class.java).apply {
+            // 从关于页彩蛋进来时回到已有的 MainActivity，避免叠出第二个实例
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(intent)
         finish()
     }
 

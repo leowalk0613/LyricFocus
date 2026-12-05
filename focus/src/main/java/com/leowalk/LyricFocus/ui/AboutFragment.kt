@@ -73,6 +73,7 @@ class AboutFragment : Fragment(R.layout.activity_about) {
                 tapCount = 0
                 FocusPreferences.setWelcomeCompleted(requireContext(), false)
                 Toast.makeText(requireContext(), "\uD83E\uDD5A 欢迎引导已重置", Toast.LENGTH_SHORT).show()
+                PageTransitions.openActivity(requireActivity())
                 startActivity(Intent(requireContext(), com.leowalk.LyricFocus.WelcomeActivity::class.java))
             }
         }

@@ -46,19 +46,6 @@ class PermissionsFragment : Fragment(R.layout.fragment_permissions) {
         ivAutostart = view.findViewById(R.id.iv_autostart_permission_status)
         ivBattery = view.findViewById(R.id.iv_battery_permission_status)
 
-        // M3 规范：子页面用顶栏 up 箭头（+ 系统返回手势），内容区不再放「返回」文字
-        (requireActivity() as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.let { bar ->
-            bar.setDisplayHomeAsUpEnabled(true)
-            bar.setHomeAsUpIndicator(R.drawable.ic_arrow_back)
-        }
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : androidx.activity.OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    parentFragmentManager.popBackStack()
-                }
-            }
-        )
         view.findViewById<MaterialButton>(R.id.btn_grant_notification).setOnClickListener {
             openNotificationAccessSettings()
         }
@@ -89,12 +76,6 @@ class PermissionsFragment : Fragment(R.layout.fragment_permissions) {
     override fun onResume() {
         super.onResume()
         if (::ivNotification.isInitialized) updateStatus()
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar
-            ?.setDisplayHomeAsUpEnabled(false)
     }
 
     private fun updateStatus() {
