@@ -4,10 +4,11 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.GridLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
@@ -44,21 +45,44 @@ internal fun notifyStyleDebounced(ctx: Context) {
 
 internal fun notifyStyle(ctx: Context) = notifyStyleDebounced(ctx)
 
-/** 推荐色色板（万象与锁屏文字共用）。 */
+/**
+ * 推荐色色板（万象与锁屏文字共用）。
+ *
+ * 用「行 + 等大色块」的 LinearLayout，而不是 GridLayout：GridLayout 的测量在色块多时很慢，
+ * 外面套高度的展开动画会每帧重新测量，观感就是卡顿。
+ */
 internal fun fillPalette(
-    grid: GridLayout,
+    container: LinearLayout,
     ctx: Context,
     selected: Int,
     enabled: Boolean,
     onPick: (Int) -> Unit
 ) {
-    grid.removeAllViews()
-    val size = (ctx.resources.displayMetrics.density * 34).toInt()
-    val margin = (ctx.resources.displayMetrics.density * 4).toInt()
-    AodColorPresets.presets.forEach { preset ->
+    container.removeAllViews()
+    val density = ctx.resources.displayMetrics.density
+    val size = (density * 34).toInt()
+    val margin = (density * 4).toInt()
+    val cell = size + margin * 2
+    val available = if (container.width > 0) container.width
+    else ctx.resources.displayMetrics.widthPixels - (64 * density).toInt()
+    val columns = (available / cell).coerceIn(1, 12)
+
+    var row: LinearLayout? = null
+    AodColorPresets.presets.forEachIndexed { index, preset ->
+        if (index % columns == 0) {
+            val newRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            row = newRow
+            container.addView(newRow)
+        }
         val chip = View(ctx).apply {
-            layoutParams = GridLayout.LayoutParams().apply {
-                width = size; height = size
+            layoutParams = LinearLayout.LayoutParams(size, size).apply {
                 setMargins(margin, margin, margin, margin)
             }
             background = chipDrawable(preset.color, preset.color == selected)
@@ -67,7 +91,7 @@ internal fun fillPalette(
             alpha = if (enabled) 1f else 0.38f
             setOnClickListener { onPick(preset.color) }
         }
-        grid.addView(chip)
+        row?.addView(chip)
     }
 }
 
@@ -244,7 +268,7 @@ class StyleAodFragment : Fragment(R.layout.fragment_style_aod) {
         val gravityGroup = view.grp(R.id.custom_aod_gravity_group)
         val colorGroup = view.grp(R.id.custom_aod_color_mode_group)
         val paletteSection = view.f(R.id.custom_aod_color_palette_section)
-        val palette = view.findViewById<GridLayout>(R.id.custom_aod_color_palette)
+        val palette = view.findViewById<LinearLayout>(R.id.custom_aod_color_palette)
         val iconSwitch = view.sw(R.id.custom_aod_title_icon_switch)
         val iconSection = view.f(R.id.custom_aod_title_icon_preset_section)
 

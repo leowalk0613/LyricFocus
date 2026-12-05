@@ -183,7 +183,7 @@
 
                             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="选择推荐颜色（适合息屏显示）" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
 
-                            <GridLayout android:id="@+id/custom_aod_color_palette" android:layout_width="match_parent" android:layout_height="wrap_content" android:columnCount="6" android:useDefaultMargins="true"/>
+                            <LinearLayout android:id="@+id/custom_aod_color_palette" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
 
                             <com.google.android.material.button.MaterialButton android:id="@+id/btn_custom_aod_pick_color" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="自定义颜色…"/>
 
