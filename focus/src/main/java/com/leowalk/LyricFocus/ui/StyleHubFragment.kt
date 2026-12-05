@@ -3,7 +3,6 @@ package com.leowalk.LyricFocus.ui
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
-import android.widget.GridLayout
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
@@ -172,7 +171,7 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
         val textSource = view.findViewById<MaterialButtonToggleGroup>(R.id.hub_text_source)
         val textManualBox = view.findViewById<View>(R.id.hub_text_manual_box)
         val textColorGroup = view.findViewById<MaterialButtonToggleGroup>(R.id.hub_text_color_group)
-        val textPalette = view.findViewById<android.widget.GridLayout>(R.id.hub_text_palette)
+        val textPalette = view.findViewById<android.widget.LinearLayout>(R.id.hub_text_palette)
         val textPick = view.findViewById<MaterialButton>(R.id.hub_text_pick)
 
         fun textFromAlbum(): Boolean {
