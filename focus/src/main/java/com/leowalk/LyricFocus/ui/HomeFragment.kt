@@ -164,13 +164,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     /** 播放方式单选：关闭 / 焦点通知 / 万象息屏 / 外部渲染，写回原来三个 prefs 键。 */
     private fun openPermissions() {
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.let {
-            TitleMotion.set(it, "权限与兼容", forward = true)
-        }
-        PageTransitions.push(parentFragmentManager.beginTransaction())
-            .replace(R.id.nav_host_fragment, PermissionsFragment())
-            .addToBackStack("permissions")
-            .commit()
+        com.leowalk.LyricFocus.SecondaryPageActivity.start(
+            requireContext(), com.leowalk.LyricFocus.SecondaryPageActivity.PAGE_PERMISSIONS, "权限与兼容"
+        )
     }
 
     private fun bindPlayMode() {
