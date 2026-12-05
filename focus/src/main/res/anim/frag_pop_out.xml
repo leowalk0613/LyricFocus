@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    返回时被顶掉的当前页：向右 30dp + 淡出，300ms，emphasized accelerate。
+    返回时被顶掉的当前页：90ms 内淡出，同时向右滑 30dp（滑动 300ms）。
 -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@interpolator/motion_emphasized_accelerate">
     <alpha
-        android:duration="300"
+        android:duration="90"
         android:fromAlpha="1.0"
         android:toAlpha="0.0" />
     <translate
