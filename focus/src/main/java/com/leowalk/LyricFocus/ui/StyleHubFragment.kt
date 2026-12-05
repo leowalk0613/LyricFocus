@@ -77,7 +77,7 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
     override fun onResume() {
         super.onResume()
         (activity as? AppCompatActivity)?.supportActionBar?.setDisplayHomeAsUpEnabled(false)
-        (activity as? AppCompatActivity)?.supportActionBar?.title = "样式"
+        (activity as? AppCompatActivity)?.let { TitleMotion.set(it, "样式") }
         val v = view ?: return
         val ctx = requireContext()
         val customAod = FocusPreferences.isCustomAodLayout(ctx)
@@ -142,17 +142,18 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
                 }
             }
             bindingBg = false
-            bgPick.visibility = if (bg == FocusPreferences.BACKGROUND_CUSTOM) View.VISIBLE else View.GONE
+            Motion.setExpanded(bgPick, bg == FocusPreferences.BACKGROUND_CUSTOM)
         }
 
         fun refresh() {
             val monet = FocusPreferences.isMonetDynamicColorEnabled(ctx)
             val text = FocusPreferences.isTextColorExtractionEnabled(ctx)
             val bg = FocusPreferences.getFocusBackground(ctx)
-            opacitySection.visibility =
-                if (monet || text || bg == FocusPreferences.BACKGROUND_CUSTOM ||
+            Motion.setExpanded(
+                opacitySection,
+                monet || text || bg == FocusPreferences.BACKGROUND_CUSTOM ||
                     bg == FocusPreferences.BACKGROUND_ALBUM
-                ) View.VISIBLE else View.GONE
+            )
         }
 
         swSwap.setOnCheckedChangeListener { _, c ->
@@ -223,7 +224,6 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
                 textSource.clearChecked()
                 textSource.check(if (album) R.id.hub_text_album else R.id.hub_text_manual)
             }
-            textManualBox.visibility = if (album) View.GONE else View.VISIBLE
             textColorGroup.clearChecked()
             val target = when (FocusPreferences.getLyricTextColor(ctx)) {
                 FocusPreferences.TEXT_COLOR_BLACK -> R.id.hub_text_black
@@ -232,8 +232,6 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
             }
             runCatching { textColorGroup.check(target) }
             val preset = FocusPreferences.getLyricTextColor(ctx) == FocusPreferences.TEXT_COLOR_PRESET
-            textPalette.visibility = if (preset) View.VISIBLE else View.GONE
-            textPick.visibility = if (preset) View.VISIBLE else View.GONE
             if (preset) {
                 fillPalette(textPalette, ctx, FocusPreferences.getLyricTextPresetColor(ctx), true) { c ->
                     FocusPreferences.setLyricTextPresetColor(ctx, c)
@@ -241,6 +239,13 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
                     bindText(); notifyStyle(ctx)
                 }
             }
+            // 先填内容再收放，量高度时才拿得到真实尺寸；
+            // 手动区自己要做显隐时，子区域直接落位，避免两级高度动画互相裁剪
+            val boxVisible = !album
+            val boxAnimating = (textManualBox.visibility == View.VISIBLE) != boxVisible
+            Motion.setExpanded(textPalette, preset, animate = !boxAnimating)
+            Motion.setExpanded(textPick, preset, animate = !boxAnimating)
+            Motion.setExpanded(textManualBox, boxVisible)
             bindingText = false
         }
 
@@ -338,11 +343,11 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
     private inline fun open(title: String, page: () -> Fragment) {
         val activity = activity as? AppCompatActivity ?: return
         activity.supportActionBar?.let {
-            it.title = title
+            TitleMotion.set(activity, title)
             it.setDisplayHomeAsUpEnabled(true)
             it.setHomeAsUpIndicator(R.drawable.ic_arrow_back)
         }
-        parentFragmentManager.beginTransaction()
+        PageTransitions.push(parentFragmentManager.beginTransaction())
             .replace(R.id.nav_host_fragment, page())
             .addToBackStack(title)
             .commit()

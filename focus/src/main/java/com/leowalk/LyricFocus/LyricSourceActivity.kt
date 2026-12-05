@@ -27,6 +27,7 @@ import com.leowalk.LyricFocus.lyric.LyriconCacheCleaner
 import com.leowalk.LyricFocus.service.LyricService
 import com.leowalk.LyricFocus.service.MusicMonitorService
 import com.leowalk.LyricFocus.ui.LyricSourcePicker
+import com.leowalk.LyricFocus.ui.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -203,8 +204,9 @@ class LyricSourceActivity : AppCompatActivity() {
 
     private fun setDebugExpanded(expanded: Boolean) {
         debugExpanded = expanded
-        llDebugBody.visibility = if (expanded) View.VISIBLE else View.GONE
-        ivDebugToggle.animate().rotation(if (expanded) 180f else 0f).setDuration(150).start()
+        // 高度 + 透明度一起收放，而不是整块瞬间出现/消失把下面顶飞
+        Motion.setExpanded(llDebugBody, expanded)
+        Motion.rotate(ivDebugToggle, if (expanded) 180f else 0f)
     }
 
     private fun bindPicker() {
@@ -289,8 +291,8 @@ class LyricSourceActivity : AppCompatActivity() {
 
     private fun setAiApiExpanded(expanded: Boolean) {
         aiApiExpanded = expanded
-        llAiApiBody.visibility = if (expanded) View.VISIBLE else View.GONE
-        ivAiApiToggle.animate().rotation(if (expanded) 180f else 0f).setDuration(150).start()
+        Motion.setExpanded(llAiApiBody, expanded)
+        Motion.rotate(ivAiApiToggle, if (expanded) 180f else 0f)
     }
 
     private fun syncTranslateAllEnabled(enabled: Boolean) {
