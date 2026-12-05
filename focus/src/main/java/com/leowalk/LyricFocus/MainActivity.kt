@@ -21,7 +21,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
 import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.leowalk.LyricFocus.ui.AboutFragment
@@ -46,14 +45,10 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var suppressDialogTouchUntil = 0L
 
-    /** 底栏当前是否隐藏（二级页或滚动收起）。 */
+    /** 底栏是否因下滑而收起。 */
     private var navHidden = false
     private var navStateApplied = false
-    /** 仅「下滑收起」触发的隐藏，和二级页无关。 */
     private var scrollHidden = false
-    /** 当前是否停在一个二级页（fragment 返回栈 > 0）。 */
-    private var secondaryPage = false
-    private var chromeInitialized = false
     private var scrollAccum = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,29 +85,19 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
 
         setupNavBar()
         setupBackNavigation()
-        setupPageChrome(savedInstanceState)
+        setupInitialState(savedInstanceState)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (!::toolbar.isInitialized) return
         outState.putInt(KEY_CURRENT_TAB, currentTab)
-        // 重建后 FragmentManager 会恢复二级页，标题也必须一起恢复，否则会退回一级页标题
+        // FragmentManager 会恢复 tab 的 fragment，标题得自己恢复
         outState.putCharSequence(KEY_TOOLBAR_TITLE, toolbar.title)
     }
 
-    /**
-     * 层级外壳：一级 tab 显示底栏、不显示 up 箭头；二级页隐藏底栏、显示 up 箭头。
-     * 以 Fragment 返回栈为准，push / pop / 系统返回都会自动同步，不再由各个页面各写一遍。
-     */
-    private fun setupPageChrome(savedInstanceState: Bundle?) {
-        supportActionBar?.setHomeAsUpIndicator(R.drawable.ic_arrow_back)
-        // up 图标由 TitleMotion 在标题不可见时切换，避免标题被图标挤得横跳
-        com.leowalk.LyricFocus.ui.TitleMotion.bindNavigation { show ->
-            supportActionBar?.setDisplayHomeAsUpEnabled(show)
-        }
-        supportFragmentManager.addOnBackStackChangedListener { refreshPageChrome(animate = true) }
-
+    /** 首次进入建首页；重建时沿用保存的 tab / 标题，交给 FragmentManager 恢复内容。 */
+    private fun setupInitialState(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) {
             selectTab(0, animated = false)
             return
@@ -123,38 +108,21 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         if (supportFragmentManager.findFragmentById(R.id.nav_host_fragment) == null) {
             selectTab(currentTab, animated = false)
         } else {
-            refreshPageChrome(animate = false)
-            findViewById<android.view.View>(R.id.nav_host_fragment).post {
-                refreshPageChrome(animate = false)
-            }
+            scrollHidden = false
+            applyNavVisibility(animate = false)
         }
     }
 
-    private fun refreshPageChrome(animate: Boolean) {
-        val secondary = supportFragmentManager.backStackEntryCount > 0
-        if (chromeInitialized && secondary == secondaryPage) return
-        chromeInitialized = true
-        secondaryPage = secondary
-        com.leowalk.LyricFocus.ui.TitleMotion.setNavigation(secondary)
-        applyNavVisibility(animate, pageMotion = true)
-    }
-
-    /**
-     * 返回键按层级退：二级页 → 二级页所属 tab → 退出。
-     * 之前在「关于」页按返回会直接退出应用，观感上像动画/层级错乱。
-     */
+    /** 返回键：tab 不是首页时先回首页，再按一次才退出。 */
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                when {
-                    supportFragmentManager.backStackEntryCount > 0 ->
-                        supportFragmentManager.popBackStack()
-                    currentTab != 0 -> selectTab(0)
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
+                if (currentTab != 0) {
+                    selectTab(0)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
                 }
             }
         })
@@ -177,10 +145,6 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
-            android.R.id.home -> {
-                supportFragmentManager.popBackStack()
-                true
-            }
             R.id.action_restart_systemui -> {
                 mainHandler.postDelayed({
                     if (!isFinishing && !isDestroyed) confirmRestartSystemUi()
@@ -254,8 +218,6 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
     private fun attachScrollHide(root: android.view.View) {
         val sv = findScrollable(root) as? androidx.core.widget.NestedScrollView ?: return
         sv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            // 二级页本身就不显示底栏，滚动不再触发显示/隐藏
-            if (secondaryPage) return@setOnScrollChangeListener
             val dy = scrollY - oldScrollY
             if (dy == 0) return@setOnScrollChangeListener
             scrollAccum = if ((dy > 0) == (scrollAccum > 0)) {
@@ -280,61 +242,38 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         }
     }
 
-    /**
-     * 底栏显隐：二级页强制收起，tab 页按滚动状态。
-     *
-     * pageMotion = true 表示这是层级切换（进出二级页）：底栏跟着页面一起「左移 30dp + 淡出 / 从左滑回」，
-     * 和页面内容的 shared axis 同一方向；滚动收起仍用上下位移。
-     */
-    private fun applyNavVisibility(animate: Boolean, pageMotion: Boolean = false) {
-        val hidden = secondaryPage || scrollHidden
+    /** 底栏显隐：下滑收起（向下滑出 + 淡出），上滑或回顶再滑回。 */
+    private fun applyNavVisibility(animate: Boolean) {
+        val hidden = scrollHidden
         val wrap = findViewById<android.view.View>(R.id.bottom_nav_wrap) ?: return
         if (navStateApplied && navHidden == hidden) return
         navHidden = hidden
         navStateApplied = true
         wrap.animate().cancel()
-        val pageDx = dpInt(30).toFloat()
-        val vertical = (wrap.height + dpInt(48)).toFloat()
+        val offset = if (hidden) (wrap.height + dpInt(48)).toFloat() else 0f
 
         if (!hidden) wrap.visibility = android.view.View.VISIBLE
         if (!animate) {
-            wrap.translationX = 0f
-            wrap.translationY = if (hidden) vertical else 0f
+            wrap.translationY = offset
             wrap.alpha = if (hidden) 0f else 1f
             wrap.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE
             return
         }
 
-        if (hidden) {
-            wrap.animate()
-                .alpha(0f)
-                .translationX(if (pageMotion) -pageDx else 0f)
-                .translationY(if (pageMotion) 0f else vertical)
-                .setDuration(if (pageMotion) 300L else 200L)
-                .setInterpolator(com.leowalk.LyricFocus.ui.Motion.accelerate(this))
-                .withEndAction {
-                    if (hidden && navHidden) {
-                        wrap.visibility = android.view.View.GONE
-                        wrap.translationX = 0f
-                        wrap.translationY = 0f
-                    }
-                }
-                .start()
-            return
-        }
-
-        if (pageMotion) {
-            // 返回时底栏跟着上一页从左侧滑回
-            wrap.translationX = -pageDx
-            wrap.translationY = 0f
-            wrap.alpha = 0f
-        }
         wrap.animate()
-            .alpha(1f)
-            .translationX(0f)
-            .translationY(0f)
-            .setDuration(if (pageMotion) 300L else 260L)
-            .setInterpolator(com.leowalk.LyricFocus.ui.Motion.decelerate(this))
+            .alpha(if (hidden) 0f else 1f)
+            .translationY(offset)
+            .setDuration(if (hidden) 200L else 260L)
+            .setInterpolator(
+                if (hidden) com.leowalk.LyricFocus.ui.Motion.accelerate(this)
+                else com.leowalk.LyricFocus.ui.Motion.decelerate(this)
+            )
+            .withEndAction {
+                if (hidden && navHidden) {
+                    wrap.visibility = android.view.View.GONE
+                    wrap.translationY = 0f
+                }
+            }
             .start()
     }
 
@@ -343,12 +282,10 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         applyBottomPadding(sv)
     }
 
-    /** 二级页没有底栏，底部留白只留手势区，避免出现一大块空白。 */
     private fun applyBottomPadding(sv: androidx.core.widget.NestedScrollView) {
         val card = findViewById<android.view.View>(R.id.bottom_nav_card)
         val barH = card?.height?.takeIf { it > 0 } ?: dpInt(56)
-        val secondary = supportFragmentManager.backStackEntryCount > 0
-        val bottom = if (secondary) dpInt(24) else barH + dpInt(40)
+        val bottom = barH + dpInt(40)
         if (sv.paddingBottom == bottom) return
         sv.clipToPadding = false
         sv.setPadding(sv.paddingLeft, sv.paddingTop, sv.paddingRight, bottom)
@@ -377,18 +314,11 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         navBar.setSelected(currentTab, animated = false)
     }
 
-    /**
-     * 底栏点击：切 tab 时清掉二级页返回栈；点当前 tab 则回到该 tab 根部（已在根部则滚回顶部）。
-     */
+    /** 底栏点击：切 tab；点当前 tab 则滚回顶部。 */
     private fun onTabSelected(index: Int) {
-        val fm = supportFragmentManager
         if (index == currentTab) {
-            if (fm.backStackEntryCount > 0) fm.popBackStack() else scrollCurrentToTop()
+            scrollCurrentToTop()
             return
-        }
-        // 切 tab 时清掉二级页的返回栈：否则在那个 tab 上按返回会回到一个「已经离开」的页面
-        if (fm.backStackEntryCount > 0) {
-            fm.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         }
         selectTab(index, animated = true)
     }
@@ -562,31 +492,6 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
                 tvNotes.text = notes
             }
         }.start()
-    }
-
-    private fun showDownloadChannels(info: UpdateChecker.UpdateInfo) {
-        if (isFinishing || isDestroyed) return
-        val labels = arrayOf("GitHub", "Gitee", "移动网盘")
-        MaterialAlertDialogBuilder(this)
-            .setTitle("下载渠道")
-            .setItems(labels) { _, which ->
-                when (which) {
-                    0 -> openUrl(
-                        info.githubUrl
-                            ?: "https://github.com/leowalk0613/LyricFocus/releases"
-                    )
-                    1 -> openUrl(
-                        info.giteeUrl
-                            ?: "https://gitee.com/leowalk0613/LyricFocus/releases"
-                    )
-                    2 -> {
-                        openUrl(AppLinks.CLOUD_SHARE)
-                        ClipboardHelper.copy(this, AppLinks.CLOUD_SHARE)
-                    }
-                }
-            }
-            .setNegativeButton("取消", null)
-            .show()
     }
 
     override fun onDestroy() {

@@ -27,9 +27,6 @@ object Motion {
     /** 小控件动效（胶囊滑动、颜色渐变、箭头旋转）。 */
     const val DURATION_CONTROL = 200L
 
-    /** 页面 / Activity 过渡，与 res/anim 下的时长保持一致。 */
-    const val DURATION_PAGE = 300L
-
     private const val DURATION_EXPAND = 260L
     private const val DURATION_COLLAPSE = 200L
 

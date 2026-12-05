@@ -730,41 +730,6 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         currentArtist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
     }
 
-    private fun forceSendLyricBroadcast() {
-        if (aodchangeRenderMode) {
-            return
-        }
-        if (!FocusPreferences.isFocusEnabled(this) || currentLyricInfo.isEmpty) {
-            return
-        }
-        val syncAdvanceMs = effectiveSyncAdvanceMs()
-        val currentLine = currentLyricInfo.getCurrentLine(currentPosition, syncAdvanceMs)
-        currentSingleLineOnly = currentLine != null &&
-            isAiTranslationPending(currentLyricInfo, currentPosition, syncAdvanceMs)
-        val lyricText: String
-        val secondLineText: String
-        val lineTranslation: String?
-        if (currentLine == null && currentTitle.isNotBlank()) {
-            // 还没到第一句歌词，显示首行歌词
-            lyricText = currentLyricInfo.lines.firstOrNull()?.text?.ifBlank { currentTitle } ?: currentTitle
-            secondLineText = currentLyricInfo.lines.firstOrNull()?.translation
-                ?: currentLyricInfo.lines.getOrNull(1)?.text
-                ?: currentArtist
-            lineTranslation = currentLyricInfo.lines.firstOrNull()?.translation
-        } else {
-            lyricText = currentLine?.text ?: "\u266A"
-            lineTranslation = currentLyricInfo.getCurrentTranslation(currentPosition, syncAdvanceMs)
-            secondLineText = if (currentSingleLineOnly) "" else currentLyricInfo.getSecondLineText(
-                currentPosition,
-                syncAdvanceMs,
-                lyricNotificationManager.buildSongSubtitle(currentTitle, currentArtist)
-            )
-        }
-        lastBroadcastLyric = lyricText
-        lastBroadcastSecond = secondLineText
-        sendLyricBroadcastTo(PACKAGE_SYSTEMUI, lyricText, secondLineText, lineTranslation, force = true)
-    }
-
     private fun resetBroadcastCache() {
         lastBroadcastLyric = ""
         lastBroadcastSecond = ""

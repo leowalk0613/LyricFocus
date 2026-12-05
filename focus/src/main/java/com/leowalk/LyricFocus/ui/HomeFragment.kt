@@ -3,18 +3,14 @@ package com.leowalk.LyricFocus.ui
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -25,11 +21,6 @@ import com.leowalk.LyricFocus.NotificationPermissionHelper
 import com.leowalk.LyricFocus.R
 import com.leowalk.LyricFocus.service.LyricService
 import com.leowalk.LyricFocus.service.MusicMonitorService
-import com.leowalk.LyricFocus.util.AppLinks
-import com.leowalk.LyricFocus.util.AutostartHelper
-import com.leowalk.LyricFocus.util.ClipboardHelper
-import com.leowalk.LyricFocus.util.InstalledAppsHelper
-import com.leowalk.LyricFocus.util.RootHelper
 import com.leowalk.LyricFocus.util.UpdateChecker
 
 class HomeFragment : Fragment(R.layout.fragment_home) {
@@ -50,21 +41,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private lateinit var tvStatusAodMode: TextView
     private lateinit var tvStatusSongInfo: TextView
     private lateinit var tvStatusLyricSource: TextView
-    private lateinit var ivNotificationPermission: ImageView
-    private lateinit var ivPostNotificationPermission: ImageView
-    private lateinit var btnGrantNotification: MaterialButton
-    private lateinit var btnGrantPostNotification: MaterialButton
-    private lateinit var ivRootPermission: ImageView
-    private lateinit var ivAppListPermission: ImageView
-    private lateinit var ivAutostartPermission: ImageView
-    private lateinit var ivBatteryPermission: ImageView
-    private lateinit var btnGrantAppList: MaterialButton
-    private lateinit var btnGrantAutostart: MaterialButton
-    private lateinit var btnGrantBattery: MaterialButton
     private var isSyncAdvanceSliderUpdating = false
-    private var pendingUpdateInfo: UpdateChecker.UpdateInfo? = null
     private var hasCheckedForUpdates = false
-    private var isCheckingRoot = false
     private var aodchangeDimmed = false
     private val statusHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val statusRefreshRunnable = object : Runnable {
@@ -109,10 +87,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     override fun onResume() {
         super.onResume()
-        (activity as? androidx.appcompat.app.AppCompatActivity)?.let {
-            // onResume 时标题变了 = 从二级页返回，方向用「返回」
-            TitleMotion.set(it, getString(R.string.app_name), forward = false)
-        }
         bindSyncAdvanceSlider(FocusPreferences.getSyncAdvanceMs(requireContext()))
         updateWhitelistUi()
         updateLyricSourceUi()
@@ -409,79 +383,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         bindPlayMode()
     }
 
-    private fun refreshRootPermissionStatus() {
-        if (!::ivRootPermission.isInitialized) return
-        if (isCheckingRoot) return
-        isCheckingRoot = true
-        setPermissionStatusIcon(ivRootPermission, granted = null)
-        Thread {
-            val granted = RootHelper.checkRootAccess()
-            activity?.runOnUiThread {
-                isCheckingRoot = false
-                if (!isAdded) return@runOnUiThread
-                setPermissionStatusIcon(ivRootPermission, granted = granted)
-            }
-        }.start()
-    }
-
-    private fun setPermissionStatusIcon(view: ImageView, granted: Boolean?) {
-        val ctx = view.context
-        when (granted) {
-            true -> {
-                view.setImageResource(R.drawable.ic_status_ok)
-                ImageViewCompat.setImageTintList(
-                    view,
-                    android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.green))
-                )
-            }
-            false -> {
-                view.setImageResource(R.drawable.ic_status_fail)
-                ImageViewCompat.setImageTintList(
-                    view,
-                    android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.red))
-                )
-            }
-            null -> {
-                view.setImageResource(R.drawable.ic_status_ok)
-                ImageViewCompat.setImageTintList(
-                    view,
-                    android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.grey))
-                )
-            }
-        }
-    }
-
-    private fun isIgnoringBatteryOptimizations(ctx: android.content.Context): Boolean {
-        return try {
-            val pm = ctx.getSystemService(PowerManager::class.java)
-            pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun openBatteryOptimizationSettings() {
-        val ctx = requireContext()
-        val candidates = listOf(
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:${ctx.packageName}")
-            },
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", ctx.packageName, null)
-            }
-        )
-        for (intent in candidates) {
-            try {
-                if (intent.resolveActivity(ctx.packageManager) != null) {
-                    startActivity(intent)
-                    return
-                }
-            } catch (_: Exception) {
-            }
-        }
-    }
-
     private fun startMusicMonitorService() {
         val ctx = requireContext()
         val intent = Intent(ctx, MusicMonitorService::class.java)
@@ -525,17 +426,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
     }
 
-    private fun openNotificationAccessSettings() {
-        try {
-            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-        } catch (_: Exception) {
-            try {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            } catch (_: Exception) {
-            }
-        }
-    }
-
     private fun showUsageHelpDialog() {
         val textView = TextView(requireContext()).apply {
             text = "【基础步骤】\n" +
@@ -570,87 +460,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 null
             }
             activity?.runOnUiThread {
-                info?.let {
-                    pendingUpdateInfo = it
-                    updateCallback?.onUpdateChecked(it)
-                }
+                info?.let { updateCallback?.onUpdateChecked(it) }
             }
         }.start()
-    }
-
-    private fun showUpdateDialog(info: UpdateChecker.UpdateInfo) {
-        val checker = UpdateChecker(requireContext())
-        val currentVersion = checker.getCurrentVersion(requireContext())
-        val versionBlock = "当前版本：$currentVersion\n最新版本：${info.latestVersion}"
-        val textView = TextView(requireContext()).apply {
-            text = "$versionBlock\n\n正在加载更新日志…"
-            setPadding(48, 24, 48, 0)
-            setTextIsSelectable(true)
-        }
-        val scrollView = ScrollView(requireContext()).apply {
-            addView(textView)
-        }
-        val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle("发现新版本")
-            .setView(scrollView)
-            .setNeutralButton("下载渠道") { _, _ ->
-                view?.post { showDownloadChannels(info) }
-            }
-            .setNegativeButton("关闭", null)
-            .create()
-        dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnShowListener {
-            val buttons = listOf(
-                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE),
-                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)
-            )
-            buttons.forEach { it?.isClickable = false }
-            view?.postDelayed({
-                if (dialog.isShowing) buttons.forEach { it?.isClickable = true }
-            }, 450L)
-        }
-        dialog.show()
-        Thread {
-            val notes = try {
-                checker.fetchReleaseNotes(info)
-            } catch (_: Exception) {
-                "加载更新日志失败"
-            }
-            activity?.runOnUiThread {
-                if (!isAdded || !dialog.isShowing) return@runOnUiThread
-                textView.text = "$versionBlock\n\n$notes"
-            }
-        }.start()
-    }
-
-    private fun showDownloadChannels(info: UpdateChecker.UpdateInfo) {
-        if (!isAdded) return
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("下载渠道")
-            .setItems(arrayOf("GitHub", "Gitee", "移动网盘")) { _, which ->
-                when (which) {
-                    0 -> openUrl(
-                        info.githubUrl
-                            ?: "https://github.com/leowalk0613/LyricFocus/releases"
-                    )
-                    1 -> openUrl(
-                        info.giteeUrl
-                            ?: "https://gitee.com/leowalk0613/LyricFocus/releases"
-                    )
-                    2 -> {
-                        openUrl(AppLinks.CLOUD_SHARE)
-                        ClipboardHelper.copy(requireContext(), AppLinks.CLOUD_SHARE)
-                    }
-                }
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun openUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: Exception) {
-        }
     }
 }

@@ -14,7 +14,6 @@ object AlbumColorExtractor {
     private const val MIN_PRIMARY_CONTRAST = 4.5  // WCAG AA 标准
     private const val MIN_PRIMARY_CONTRAST_SAFE = 5.5  // 关闭色彩模式时的保守阈值
     private const val MIN_SECONDARY_CONTRAST = 3.5
-    private const val MIN_SECONDARY_CONTRAST_SAFE = 4.0
     private const val TARGET_CONTRAST = 7.0  // WCAG AAA 标准作为目标
     /** 白底白字 / 黑底黑字的最低亮度差 */
     private const val MIN_LUMINANCE_DELTA = 0.18
