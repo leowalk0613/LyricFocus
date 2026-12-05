@@ -27,13 +27,19 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
         super.onViewCreated(view, savedInstanceState)
         bindCommon(view)
         view.findViewById<View>(R.id.hub_lock).setOnClickListener {
-            open("焦点通知与锁屏") { StyleLockFragment() }
+            com.leowalk.LyricFocus.SecondaryPageActivity.start(
+                requireContext(), com.leowalk.LyricFocus.SecondaryPageActivity.PAGE_STYLE_LOCK, "焦点通知与锁屏"
+            )
         }
         view.findViewById<View>(R.id.hub_multi).setOnClickListener {
-            open("多行模式") { StyleMultiFragment() }
+            com.leowalk.LyricFocus.SecondaryPageActivity.start(
+                requireContext(), com.leowalk.LyricFocus.SecondaryPageActivity.PAGE_STYLE_MULTI, "多行模式"
+            )
         }
         view.findViewById<View>(R.id.hub_aod).setOnClickListener {
-            open("万象息屏") { StyleAodFragment() }
+            com.leowalk.LyricFocus.SecondaryPageActivity.start(
+                requireContext(), com.leowalk.LyricFocus.SecondaryPageActivity.PAGE_STYLE_AOD, "万象息屏"
+            )
         }
         view.findViewById<View>(R.id.hub_reset)?.setOnClickListener { resetAll() }
     }
@@ -338,14 +344,4 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
     }
 
     private fun notifyStyle(ctx: android.content.Context) = notifyStyleDebounced(ctx)
-
-    private inline fun open(title: String, page: () -> Fragment) {
-        val activity = activity as? AppCompatActivity ?: return
-        // up 箭头 / 底栏显隐统一由 MainActivity 按返回栈接管
-        TitleMotion.set(activity, title, forward = true)
-        PageTransitions.push(parentFragmentManager.beginTransaction())
-            .replace(R.id.nav_host_fragment, page())
-            .addToBackStack(title)
-            .commit()
-    }
 }
