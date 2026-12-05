@@ -107,6 +107,10 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
      */
     private fun setupPageChrome(savedInstanceState: Bundle?) {
         supportActionBar?.setHomeAsUpIndicator(R.drawable.ic_arrow_back)
+        // up 图标由 TitleMotion 在标题不可见时切换，避免标题被图标挤得横跳
+        com.leowalk.LyricFocus.ui.TitleMotion.bindNavigation { show ->
+            supportActionBar?.setDisplayHomeAsUpEnabled(show)
+        }
         supportFragmentManager.addOnBackStackChangedListener { refreshPageChrome(animate = true) }
 
         if (savedInstanceState == null) {
@@ -131,7 +135,7 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         if (chromeInitialized && secondary == secondaryPage) return
         chromeInitialized = true
         secondaryPage = secondary
-        supportActionBar?.setDisplayHomeAsUpEnabled(secondary)
+        com.leowalk.LyricFocus.ui.TitleMotion.setNavigation(secondary)
         applyNavVisibility(animate)
     }
 
