@@ -1,17 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    进入二级页 = M3 shared axis X（MaterialSharedAxis.X, forward=true）。
-    和 tab 的 fade through 共用同一节奏：
-    1) 旧页 0~90ms 淡出（同时向左滑 30dp，滑动覆盖完整 300ms）
-    2) 新页 90ms 后才开始 210ms 淡入（从右 30dp 一路滑回原位）
-    这样两页不会在半透明状态互相叠字（Material 的 SharedAxis 也是「滑动 + 顺序淡入淡出」）。
+    进入二级页 = M3 shared axis X（forward）。
+    和「歌词获取源 / 白名单」Activity 页同一套参数：新页 30dp 滑入 + 300ms 淡入，
+    旧页同时 30dp 左移淡出，整段是一个连贯的交叉过渡，中间没有空白帧。
 -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@interpolator/motion_emphasized_decelerate">
     <alpha
-        android:duration="210"
+        android:duration="300"
         android:fromAlpha="0.0"
-        android:startOffset="90"
         android:toAlpha="1.0" />
     <translate
         android:duration="300"

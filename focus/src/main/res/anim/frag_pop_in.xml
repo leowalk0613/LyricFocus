@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    返回上一页 = shared axis X 反向，节奏与进入时一致：
-    当前页先 90ms 淡出、同时向右滑 30dp；上一页 90ms 后从左侧 30dp 处淡入。
+    返回上一页 = shared axis X 反向：上一页从左侧 30dp 滑入并淡入，当前页同步右移淡出。
 -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@interpolator/motion_emphasized_decelerate">
     <alpha
-        android:duration="210"
+        android:duration="300"
         android:fromAlpha="0.0"
-        android:startOffset="90"
         android:toAlpha="1.0" />
     <translate
         android:duration="300"

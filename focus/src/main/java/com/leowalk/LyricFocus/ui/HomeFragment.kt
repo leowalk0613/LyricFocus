@@ -110,7 +110,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     override fun onResume() {
         super.onResume()
         (activity as? androidx.appcompat.app.AppCompatActivity)?.let {
-            TitleMotion.set(it, getString(R.string.app_name))
+            // onResume 时标题变了 = 从二级页返回，方向用「返回」
+            TitleMotion.set(it, getString(R.string.app_name), forward = false)
         }
         bindSyncAdvanceSlider(FocusPreferences.getSyncAdvanceMs(requireContext()))
         updateWhitelistUi()
@@ -164,7 +165,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** 播放方式单选：关闭 / 焦点通知 / 万象息屏 / 外部渲染，写回原来三个 prefs 键。 */
     private fun openPermissions() {
         (activity as? androidx.appcompat.app.AppCompatActivity)?.let {
-            TitleMotion.set(it, "权限与兼容")
+            TitleMotion.set(it, "权限与兼容", forward = true)
         }
         PageTransitions.push(parentFragmentManager.beginTransaction())
             .replace(R.id.nav_host_fragment, PermissionsFragment())

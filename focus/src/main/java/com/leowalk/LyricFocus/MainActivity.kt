@@ -136,7 +136,7 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         chromeInitialized = true
         secondaryPage = secondary
         com.leowalk.LyricFocus.ui.TitleMotion.setNavigation(secondary)
-        applyNavVisibility(animate)
+        applyNavVisibility(animate, pageMotion = true)
     }
 
     /**
@@ -280,33 +280,61 @@ class MainActivity : AppCompatActivity(), HomeFragment.UpdateCallback {
         }
     }
 
-    /** 底栏显隐：二级页强制收起，tab 页按滚动状态。 */
-    private fun applyNavVisibility(animate: Boolean) {
+    /**
+     * 底栏显隐：二级页强制收起，tab 页按滚动状态。
+     *
+     * pageMotion = true 表示这是层级切换（进出二级页）：底栏跟着页面一起「左移 30dp + 淡出 / 从左滑回」，
+     * 和页面内容的 shared axis 同一方向；滚动收起仍用上下位移。
+     */
+    private fun applyNavVisibility(animate: Boolean, pageMotion: Boolean = false) {
         val hidden = secondaryPage || scrollHidden
         val wrap = findViewById<android.view.View>(R.id.bottom_nav_wrap) ?: return
         if (navStateApplied && navHidden == hidden) return
         navHidden = hidden
         navStateApplied = true
         wrap.animate().cancel()
+        val pageDx = dpInt(30).toFloat()
+        val vertical = (wrap.height + dpInt(48)).toFloat()
+
         if (!hidden) wrap.visibility = android.view.View.VISIBLE
-        val offset = if (hidden) (wrap.height + dpInt(48)).toFloat() else 0f
         if (!animate) {
-            wrap.translationY = offset
+            wrap.translationX = 0f
+            wrap.translationY = if (hidden) vertical else 0f
             wrap.alpha = if (hidden) 0f else 1f
             wrap.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE
             return
         }
+
+        if (hidden) {
+            wrap.animate()
+                .alpha(0f)
+                .translationX(if (pageMotion) -pageDx else 0f)
+                .translationY(if (pageMotion) 0f else vertical)
+                .setDuration(if (pageMotion) 300L else 200L)
+                .setInterpolator(com.leowalk.LyricFocus.ui.Motion.accelerate(this))
+                .withEndAction {
+                    if (hidden && navHidden) {
+                        wrap.visibility = android.view.View.GONE
+                        wrap.translationX = 0f
+                        wrap.translationY = 0f
+                    }
+                }
+                .start()
+            return
+        }
+
+        if (pageMotion) {
+            // 返回时底栏跟着上一页从左侧滑回
+            wrap.translationX = -pageDx
+            wrap.translationY = 0f
+            wrap.alpha = 0f
+        }
         wrap.animate()
-            .translationY(offset)
-            .alpha(if (hidden) 0f else 1f)
-            .setDuration(if (hidden) 200L else 260L)
-            .setInterpolator(
-                if (hidden) com.leowalk.LyricFocus.ui.Motion.accelerate(this)
-                else com.leowalk.LyricFocus.ui.Motion.decelerate(this)
-            )
-            .withEndAction {
-                if (hidden && navHidden) wrap.visibility = android.view.View.GONE
-            }
+            .alpha(1f)
+            .translationX(0f)
+            .translationY(0f)
+            .setDuration(if (pageMotion) 300L else 260L)
+            .setInterpolator(com.leowalk.LyricFocus.ui.Motion.decelerate(this))
             .start()
     }
 
