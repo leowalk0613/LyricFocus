@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    进入二级页 = M3 shared axis X（MaterialSharedAxis.X, forward=true）：
-    新页从右侧 30dp（Material 的 mtrl_transition_shared_axis_slide_distance）滑入并淡入，
-    旧页同时向左滑 30dp 淡出；300ms，进入用 emphasized decelerate。
+    进入二级页 = M3 shared axis X（MaterialSharedAxis.X, forward=true）。
+    和 tab 的 fade through 共用同一节奏：
+    1) 旧页 0~90ms 淡出（同时向左滑 30dp，滑动覆盖完整 300ms）
+    2) 新页 90ms 后才开始 210ms 淡入（从右 30dp 一路滑回原位）
+    这样两页不会在半透明状态互相叠字（Material 的 SharedAxis 也是「滑动 + 顺序淡入淡出」）。
 -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@interpolator/motion_emphasized_decelerate">
     <alpha
-        android:duration="300"
+        android:duration="210"
         android:fromAlpha="0.0"
+        android:startOffset="90"
         android:toAlpha="1.0" />
     <translate
         android:duration="300"
