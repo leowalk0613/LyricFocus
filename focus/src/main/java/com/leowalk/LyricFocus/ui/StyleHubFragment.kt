@@ -1,12 +1,10 @@
 package com.leowalk.LyricFocus.ui
 
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import android.widget.GridLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -45,7 +43,6 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
 
     override fun onResume() {
         super.onResume()
-        (activity as? AppCompatActivity)?.let { TitleMotion.set(it, "样式", forward = false) }
         val v = view ?: return
         val ctx = requireContext()
         val customAod = FocusPreferences.isCustomAodLayout(ctx)

@@ -10,14 +10,12 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.leowalk.LyricFocus.FocusPreferences
 import com.leowalk.LyricFocus.NotificationPermissionHelper
 import com.leowalk.LyricFocus.R
 import com.leowalk.LyricFocus.util.AutostartHelper

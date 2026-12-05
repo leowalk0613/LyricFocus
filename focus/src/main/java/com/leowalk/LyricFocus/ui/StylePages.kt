@@ -1,6 +1,5 @@
 package com.leowalk.LyricFocus.ui
 
-import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable

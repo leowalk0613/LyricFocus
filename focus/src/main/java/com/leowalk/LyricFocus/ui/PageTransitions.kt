@@ -6,16 +6,14 @@ import androidx.fragment.app.FragmentTransaction
 import com.leowalk.LyricFocus.R
 
 /**
- * 全应用统一的页面过渡，按 Material 3 的 transition pattern 选择：
+ * 页面过渡：
  *
- * - 底部 tab 之间 = fade through（MaterialFadeThrough）
- *   tab 之间没有前后层级，只做「旧页淡出 90ms → 新页淡入 + 0.92 缩放 210ms」，
- *   不做任何位移，避免和底栏胶囊的横向滑动打架。
- * - 二级页 / Activity = shared axis X（MaterialSharedAxis.X）
- *   新页从右侧 30dp 滑入、旧页向左 30dp 让位，300ms，方向与「返回」严格相反。
- *
- * 两条曲线：进入 emphasized decelerate、离开 emphasized accelerate，
- * 与 res/anim 下的 XML 用同一套 interpolator。
+ * - 一级 tab 之间 = M3 fade through（MaterialFadeThrough）
+ *   旧页 90ms 淡出，新页延迟 90ms 淡入并 0.92→1 缩放，共 300ms，不做位移。
+ * - 二级页 = Activity 窗口动画（shared axis X）
+ *   「歌词获取源 / 白名单 / 权限与兼容 / 三个样式子页」都是 Activity，统一 30dp 位移 + 300ms，
+ *   进入 emphasized decelerate、离开 emphasized accelerate；主题里配了 windowAnimationStyle，
+ *   API 34+ 再显式 override 一次，避免 OEM 默认动画盖掉。
  */
 object PageTransitions {
 
@@ -23,20 +21,6 @@ object PageTransitions {
     fun tab(transaction: FragmentTransaction): FragmentTransaction =
         transaction.setCustomAnimations(R.anim.frag_tab_in, R.anim.frag_tab_out)
 
-    /** 进入二级页：M3 shared axis X；返回时由 pop 动画反向播放。 */
-    fun push(transaction: FragmentTransaction): FragmentTransaction =
-        transaction.setCustomAnimations(
-            R.anim.frag_push_in,
-            R.anim.frag_push_out,
-            R.anim.frag_pop_in,
-            R.anim.frag_pop_out
-        )
-
-    /**
-     * Activity 页（歌词获取源 / 白名单）打开时也用同一套 shared axis X。
-     * 主题里已经配了 windowAnimationStyle，这里在 API 34+ 再显式覆盖一次，
-     * 避免 OEM 的默认窗口动画盖掉，导致「fragment 二级页一种、Activity 页另一种」。
-     */
     fun openActivity(from: Activity) {
         if (Build.VERSION.SDK_INT < 34) return
         from.overrideActivityTransition(
@@ -46,7 +30,7 @@ object PageTransitions {
         )
     }
 
-    /** Activity 页关闭前调用，保证返回动画和 fragment 二级页一致。 */
+    /** Activity 页关闭前调用，保证返回动画和进入时同一套。 */
     fun prepareClose(activity: Activity) {
         if (Build.VERSION.SDK_INT < 34) return
         activity.overrideActivityTransition(
