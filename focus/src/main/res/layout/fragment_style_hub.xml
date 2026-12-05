@@ -146,10 +146,6 @@
 
         </LinearLayout>
 
-    </com.google.android.material.card.MaterialCardView>
-
-
-
-    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardBackgroundColor="?attr/colorSurfaceContainerLow" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp"><LinearLayout android:id="@+id/hub_reset" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:clickable="true" android:focusable="true" android:paddingHorizontal="16dp" android:paddingVertical="14dp"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="恢复默认样式" android:textAppearance="?attr/textAppearanceBodyLarge"/><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="把三个子页面的设置全部还原" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/></LinearLayout></com.google.android.material.card.MaterialCardView></LinearLayout>
+    </com.google.android.material.card.MaterialCardView></LinearLayout>
 
 </androidx.core.widget.NestedScrollView>

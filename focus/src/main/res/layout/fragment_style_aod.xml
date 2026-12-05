@@ -29,8 +29,6 @@
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:text="万象息屏 AOD" android:textAppearance="?attr/textAppearanceTitleMedium"/>
-
                     <TextView android:id="@+id/custom_aod_section_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:text="开启主界面「万象息屏（自定义）AOD」后，此项才可调整" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant" android:visibility="gone"/>
 
                     <LinearLayout android:id="@+id/custom_aod_text_size_section" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="16dp" android:orientation="vertical">
