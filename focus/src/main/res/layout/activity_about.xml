@@ -59,7 +59,7 @@
                         android:layout_marginTop="8dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="系统要求"
-                        android:padding="6dp"
+                        android:padding="8dp"
                         android:scaleType="centerInside"
                         android:src="@drawable/ic_info"
                         app:tint="?attr/colorOnSurfaceVariant" />

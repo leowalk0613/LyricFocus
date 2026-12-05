@@ -19,8 +19,8 @@ android {
         applicationId "com.leowalk.LyricFocus"
         minSdk 31
         targetSdk 34
-        versionCode 40
-        versionName "1.9.6(OS3)"
+        versionCode 41
+        versionName "1.9.7(OS3)"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
