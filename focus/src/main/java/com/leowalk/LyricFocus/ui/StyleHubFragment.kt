@@ -169,7 +169,6 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
 
         // 文字颜色（与背景颜色相互独立）
         val textSource = view.findViewById<MaterialButtonToggleGroup>(R.id.hub_text_source)
-        val textManualBox = view.findViewById<View>(R.id.hub_text_manual_box)
         val textColorGroup = view.findViewById<MaterialButtonToggleGroup>(R.id.hub_text_color_group)
         val textPalette = view.findViewById<android.widget.LinearLayout>(R.id.hub_text_palette)
         val textPick = view.findViewById<MaterialButton>(R.id.hub_text_pick)
@@ -197,19 +196,19 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
             runCatching { textColorGroup.check(target) }
             val preset = FocusPreferences.getLyricTextColor(ctx) == FocusPreferences.TEXT_COLOR_PRESET
             if (preset) {
-                fillPalette(textPalette, ctx, FocusPreferences.getLyricTextPresetColor(ctx), true) { c ->
+                fillPalette(textPalette, ctx, FocusPreferences.getLyricTextPresetColor(ctx), !album) { c ->
                     FocusPreferences.setLyricTextPresetColor(ctx, c)
                     FocusPreferences.setLyricTextColor(ctx, FocusPreferences.TEXT_COLOR_PRESET)
                     bindText(); notifyStyle(ctx)
                 }
             }
-            // 先填内容再收放，量高度时才拿得到真实尺寸；
-            // 手动区自己要做显隐时，子区域直接落位，避免两级高度动画互相裁剪
-            val boxVisible = !album
-            val boxAnimating = (textManualBox.visibility == View.VISIBLE) != boxVisible
-            Motion.setExpanded(textPalette, preset, animate = !boxAnimating)
-            Motion.setExpanded(textPick, preset, animate = !boxAnimating)
-            Motion.setExpanded(textManualBox, boxVisible)
+            // 手动区始终保留布局：跟随封面时按钮置灰不可选，切回手动不再有展开/收起动画
+            for (i in 0 until textColorGroup.childCount) {
+                textColorGroup.getChildAt(i).isEnabled = !album
+            }
+            textPick.isEnabled = !album
+            Motion.setExpanded(textPalette, preset, animate = false)
+            Motion.setExpanded(textPick, preset, animate = false)
             bindingText = false
         }
 
