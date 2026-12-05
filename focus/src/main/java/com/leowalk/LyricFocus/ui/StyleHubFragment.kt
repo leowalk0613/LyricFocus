@@ -41,43 +41,6 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
                 requireContext(), com.leowalk.LyricFocus.SecondaryPageActivity.PAGE_STYLE_AOD, "万象息屏"
             )
         }
-        view.findViewById<View>(R.id.hub_reset)?.setOnClickListener { resetAll() }
-    }
-
-    /** 恢复默认：把三个子页面涉及的 prefs 全部写回默认值。 */
-    private fun resetAll() {
-        val ctx = requireContext()
-        FocusPreferences.setSwapLyricTranslation(ctx, false)
-        FocusPreferences.setSingleLineOnly(ctx, false)
-        FocusPreferences.setMonetDynamicColorEnabled(ctx, false)
-        FocusPreferences.setMonetBgOnly(ctx, false)
-        FocusPreferences.setTextColorExtractionEnabled(ctx, false)
-        FocusPreferences.setFocusBackground(ctx, FocusPreferences.BACKGROUND_DEFAULT)
-        FocusPreferences.setExtractedColorOpacity(ctx, 100)
-        FocusPreferences.setLyricTextColor(ctx, FocusPreferences.TEXT_COLOR_WHITE)
-        FocusPreferences.setLyricTextSize(ctx, FocusPreferences.DEFAULT_LYRIC_TEXT_SIZE_SP)
-        FocusPreferences.setLyricGravity(ctx, FocusPreferences.GRAVITY_CENTER)
-        FocusPreferences.setLyricMaxLines(ctx, 2)
-        FocusPreferences.setTranslationMaxLines(ctx, 1)
-        FocusPreferences.setMultiLineLyrics(ctx, false)
-        FocusPreferences.setMultiLineHeightDp(ctx, FocusPreferences.DEFAULT_MULTI_LINE_HEIGHT_DP)
-        FocusPreferences.setMultiLineLineSpacingDp(ctx, FocusPreferences.DEFAULT_MULTI_LINE_LINE_SPACING_DP)
-        FocusPreferences.setMultiLineTextSize(ctx, FocusPreferences.DEFAULT_MULTI_LINE_TEXT_SIZE_SP)
-        FocusPreferences.setMultiLineShowTranslation(ctx, true)
-        FocusPreferences.setMultiLineCurrentTranslationOnly(ctx, false)
-        FocusPreferences.setAodMultiLineOnly(ctx, false)
-        FocusPreferences.setCustomAodTextSize(ctx, FocusPreferences.DEFAULT_LYRIC_TEXT_SIZE_SP)
-        FocusPreferences.setCustomAodLyricWidth(ctx, FocusPreferences.DEFAULT_CUSTOM_AOD_LYRIC_WIDTH)
-        FocusPreferences.setCustomAodSongInfo(ctx, FocusPreferences.CUSTOM_AOD_SONG_INFO_ALL)
-        FocusPreferences.setCustomAodLyricMaxLines(ctx, 2)
-        FocusPreferences.setCustomAodTranslationMaxLines(ctx, 1)
-        FocusPreferences.setCustomAodTitleIconEnabled(ctx, false)
-        FocusPreferences.setCustomAodTitleIconSize(ctx, FocusPreferences.DEFAULT_CUSTOM_AOD_TITLE_ICON_SIZE)
-        FocusPreferences.setCustomAodGravity(ctx, FocusPreferences.GRAVITY_CENTER)
-        FocusPreferences.setCustomAodColorMode(ctx, FocusPreferences.CUSTOM_AOD_COLOR_WHITE)
-        notifyStyle(ctx)
-        android.widget.Toast.makeText(ctx, "样式已恢复默认", android.widget.Toast.LENGTH_SHORT).show()
-        parentFragmentManager.beginTransaction().detach(this).attach(this).commit()
     }
 
     override fun onResume() {
