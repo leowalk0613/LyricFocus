@@ -21,6 +21,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.leowalk.LyricFocus.ui.PageTransitions
 import com.leowalk.LyricFocus.util.InstalledAppsHelper
 
 class AppWhitelistActivity : AppCompatActivity() {
@@ -36,7 +37,6 @@ class AppWhitelistActivity : AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
 
         packages.addAll(FocusPreferences.getWhitelistedPackages(this))
-
         adapter = WhitelistAdapter(packages) { pkg ->
             packages.remove(pkg)
             adapter.notifyDataSetChanged()
@@ -62,6 +62,11 @@ class AppWhitelistActivity : AppCompatActivity() {
             adapter.notifyDataSetChanged()
             persistAndNotify()
         }
+    }
+
+    override fun finish() {
+        PageTransitions.prepareClose(this)
+        super.finish()
     }
 
     private fun setupWindowInsets() {

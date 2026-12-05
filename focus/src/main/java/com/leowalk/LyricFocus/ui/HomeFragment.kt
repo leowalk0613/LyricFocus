@@ -242,9 +242,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             broadcastSettingsChanged()
         }
         btnManageWhitelist.setOnClickListener {
+            PageTransitions.openActivity(requireActivity())
             startActivity(Intent(requireContext(), com.leowalk.LyricFocus.AppWhitelistActivity::class.java))
         }
         btnManageLyricSource.setOnClickListener {
+            PageTransitions.openActivity(requireActivity())
             startActivity(Intent(requireContext(), com.leowalk.LyricFocus.LyricSourceActivity::class.java))
         }
         LyricSourcePicker.bind(tvLyricSourceDropdown) { picked ->

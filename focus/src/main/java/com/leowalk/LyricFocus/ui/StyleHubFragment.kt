@@ -76,7 +76,6 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
 
     override fun onResume() {
         super.onResume()
-        (activity as? AppCompatActivity)?.supportActionBar?.setDisplayHomeAsUpEnabled(false)
         (activity as? AppCompatActivity)?.let { TitleMotion.set(it, "样式") }
         val v = view ?: return
         val ctx = requireContext()
@@ -342,11 +341,8 @@ class StyleHubFragment : Fragment(R.layout.fragment_style_hub) {
 
     private inline fun open(title: String, page: () -> Fragment) {
         val activity = activity as? AppCompatActivity ?: return
-        activity.supportActionBar?.let {
-            TitleMotion.set(activity, title)
-            it.setDisplayHomeAsUpEnabled(true)
-            it.setHomeAsUpIndicator(R.drawable.ic_arrow_back)
-        }
+        // up 箭头 / 底栏显隐统一由 MainActivity 按返回栈接管
+        TitleMotion.set(activity, title)
         PageTransitions.push(parentFragmentManager.beginTransaction())
             .replace(R.id.nav_host_fragment, page())
             .addToBackStack(title)

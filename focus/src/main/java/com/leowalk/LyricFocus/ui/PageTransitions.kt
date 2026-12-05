@@ -1,5 +1,7 @@
 package com.leowalk.LyricFocus.ui
 
+import android.app.Activity
+import android.os.Build
 import androidx.fragment.app.FragmentTransaction
 import com.leowalk.LyricFocus.R
 
@@ -29,4 +31,28 @@ object PageTransitions {
             R.anim.frag_pop_in,
             R.anim.frag_pop_out
         )
+
+    /**
+     * Activity 页（歌词获取源 / 白名单）打开时也用同一套 shared axis X。
+     * 主题里已经配了 windowAnimationStyle，这里在 API 34+ 再显式覆盖一次，
+     * 避免 OEM 的默认窗口动画盖掉，导致「fragment 二级页一种、Activity 页另一种」。
+     */
+    fun openActivity(from: Activity) {
+        if (Build.VERSION.SDK_INT < 34) return
+        from.overrideActivityTransition(
+            Activity.OVERRIDE_TRANSITION_OPEN,
+            R.anim.act_open_enter,
+            R.anim.act_open_exit
+        )
+    }
+
+    /** Activity 页关闭前调用，保证返回动画和 fragment 二级页一致。 */
+    fun prepareClose(activity: Activity) {
+        if (Build.VERSION.SDK_INT < 34) return
+        activity.overrideActivityTransition(
+            Activity.OVERRIDE_TRANSITION_CLOSE,
+            R.anim.act_close_enter,
+            R.anim.act_close_exit
+        )
+    }
 }
