@@ -161,6 +161,8 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
     private var fetchLyricJob: Job? = null
     private var aiProcessJob: Job? = null
+    private var aiProcessTitle: String = ""
+    private var aiProcessArtist: String = ""
     private var lyriconAiKey: String = ""
     private var lastSongStartMs: Long = 0L
     private var albumArtRetryJob: Job? = null
@@ -1343,6 +1345,11 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
         fetchLyricJob?.cancel()
         stopRealtimeBridges()
         handleSongSwitchForAi()
+        // 同一首歌重新拉歌词（如刚切换 AI 开关）时，旧的后处理结果不能再落地。
+        if (title == aiProcessTitle && artist == aiProcessArtist) {
+            aiProcessJob?.cancel()
+            aiProcessJob = null
+        }
 
         if (title.isEmpty() || !isCurrentAppAllowed()) {
             currentLyricInfo = LyricInfo.EMPTY
@@ -1685,22 +1692,33 @@ class LyricService : Service(), MusicMonitorService.MusicStateListener {
     private fun startAiPostProcess(lyricInfo: LyricInfo, title: String, artist: String) {
         val aiTranslate = FocusPreferences.isAiTranslateEnabled(this)
         val aiPolish = FocusPreferences.isAiPolishEnabled(this)
+        // 同一首歌重新进入处理链（修改模型/开关/手动刷新）时取消旧任务，
+        // 避免旧模型的结果晚到并覆盖新设置。不同歌曲的旧任务仍按原设计跑完写缓存。
+        if (title == aiProcessTitle && artist == aiProcessArtist) {
+            aiProcessJob?.cancel()
+            aiProcessJob = null
+        }
+        aiProcessTitle = title
+        aiProcessArtist = artist
         if (!aiTranslate && !aiPolish) return
         Log.i(TAG, "AI post-process start: title=$title lines=${lyricInfo.lines.size} translate=$aiTranslate polish=$aiPolish")
         aiProcessJob = serviceScope.launch {
             try {
                 var result = lyricInfo
+                if (aiPolish) {
+                    val purified = lyricManager.purifyWithAi(result, title, artist)
+                    ensureActive()
+                    if (purified !== result) {
+                        applyLyricResult(purified, title, artist, restartTicker = false)
+                        result = purified
+                    }
+                }
                 if (aiTranslate) {
                     val translated = lyricManager.translateWithAi(result, title, artist)
+                    ensureActive()
                     if (translated !== result) {
                         applyLyricResult(translated, title, artist, restartTicker = false)
                         result = translated
-                    }
-                }
-                if (aiPolish) {
-                    val polished = lyricManager.polishWithAi(result, title, artist)
-                    if (polished !== result) {
-                        applyLyricResult(polished, title, artist, restartTicker = false)
                     }
                 }
                 Log.i(TAG, "AI post-process done: title=$title source=${result.source}")

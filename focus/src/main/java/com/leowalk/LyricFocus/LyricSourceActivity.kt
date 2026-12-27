@@ -82,6 +82,7 @@ class LyricSourceActivity : AppCompatActivity() {
 
     private var debugExpanded = true
     private var aiApiExpanded = false
+    private var syncingAiSwitches = false
 
     private val debugHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -241,16 +242,21 @@ class LyricSourceActivity : AppCompatActivity() {
         switchAiTranslate.setOnCheckedChangeListener { _, checked ->
             FocusPreferences.setAiTranslateEnabled(this, checked)
             syncTranslateAllEnabled(checked)
-            // 打开后立即对当前歌曲重跑一次，否则要等下一首才生效
-            if (checked) broadcastSettingsChanged(includeLyricSource = true)
+            if (!syncingAiSwitches) {
+                // 开关变化后立即对当前歌曲重跑，关掉则立刻回到原始歌词。
+                broadcastSettingsChanged(includeLyricSource = true)
+            }
         }
         switchAiTranslateAll.setOnCheckedChangeListener { _, checked ->
             FocusPreferences.setAiTranslateAllLyrics(this, checked)
-            if (checked) broadcastSettingsChanged(includeLyricSource = true)
+            if (!syncingAiSwitches) broadcastSettingsChanged(includeLyricSource = true)
         }
         switchAiPolish.setOnCheckedChangeListener { _, checked ->
             FocusPreferences.setAiPolishEnabled(this, checked)
-            if (checked) broadcastSettingsChanged(includeLyricSource = true)
+            if (!syncingAiSwitches) {
+                // 净化只在开关开启时生效；关闭后重新拉取原始歌词。
+                broadcastSettingsChanged(includeLyricSource = true)
+            }
         }
         switchAiCache.setOnCheckedChangeListener { _, checked ->
             FocusPreferences.setAiCacheEnabled(this, checked)
@@ -258,17 +264,35 @@ class LyricSourceActivity : AppCompatActivity() {
         }
 
         btnAiClearCache.setOnClickListener {
-            AiLyricTranslator(this).clearCache()
-            refreshAiStats()
+            PageTransitions.openActivity(this)
+            startActivity(Intent(this, AiCacheActivity::class.java))
         }
         btnAiTest.setOnClickListener { runAiConnectivityTest() }
         bindFastSwitchSlider()
         findViewById<MaterialButton>(R.id.btn_ai_save).setOnClickListener {
-            FocusPreferences.setAiApiBaseUrl(this, etAiBaseUrl.text?.toString().orEmpty())
-            FocusPreferences.setAiApiKey(this, etAiApiKey.text?.toString().orEmpty())
-            FocusPreferences.setAiApiModel(this, etAiApiModel.text?.toString().orEmpty())
-            FocusPreferences.setAiTargetLanguage(this, etAiTargetLanguage.text?.toString().orEmpty())
-            FocusPreferences.setAiCustomPrompt(this, etAiCustomPrompt.text?.toString().orEmpty())
+            val baseUrl = etAiBaseUrl.text?.toString().orEmpty()
+            val apiKey = etAiApiKey.text?.toString().orEmpty()
+            val model = etAiApiModel.text?.toString().orEmpty()
+            val targetLanguage = etAiTargetLanguage.text?.toString().orEmpty()
+            val customPrompt = etAiCustomPrompt.text?.toString().orEmpty()
+            val configChanged =
+                baseUrl.trim() != FocusPreferences.getAiApiBaseUrl(this).trim() ||
+                    apiKey.trim() != FocusPreferences.getAiApiKey(this).trim() ||
+                    model.trim() != FocusPreferences.getAiApiModel(this).trim() ||
+                    targetLanguage.trim() != FocusPreferences.getAiTargetLanguage(this).trim() ||
+                    customPrompt.trim() != FocusPreferences.getAiCustomPrompt(this).trim()
+            FocusPreferences.setAiApiBaseUrl(this, baseUrl)
+            FocusPreferences.setAiApiKey(this, apiKey)
+            FocusPreferences.setAiApiModel(this, model)
+            FocusPreferences.setAiTargetLanguage(this, targetLanguage)
+            FocusPreferences.setAiCustomPrompt(this, customPrompt)
+            if (configChanged && (
+                FocusPreferences.isAiTranslateEnabled(this) ||
+                    FocusPreferences.isAiPolishEnabled(this)
+                )
+            ) {
+                broadcastSettingsChanged(includeLyricSource = true)
+            }
             Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show()
         }
     }
@@ -522,10 +546,15 @@ class LyricSourceActivity : AppCompatActivity() {
         cardAiUnavailable.visibility = if (supported) View.GONE else View.VISIBLE
         if (!supported) return
 
-        switchAiTranslate.isChecked = FocusPreferences.isAiTranslateEnabled(this)
-        switchAiTranslateAll.isChecked = FocusPreferences.isAiTranslateAllLyrics(this)
-        switchAiPolish.isChecked = FocusPreferences.isAiPolishEnabled(this)
-        switchAiCache.isChecked = FocusPreferences.isAiCacheEnabled(this)
+        syncingAiSwitches = true
+        try {
+            switchAiTranslate.isChecked = FocusPreferences.isAiTranslateEnabled(this)
+            switchAiTranslateAll.isChecked = FocusPreferences.isAiTranslateAllLyrics(this)
+            switchAiPolish.isChecked = FocusPreferences.isAiPolishEnabled(this)
+            switchAiCache.isChecked = FocusPreferences.isAiCacheEnabled(this)
+        } finally {
+            syncingAiSwitches = false
+        }
         syncTranslateAllEnabled(switchAiTranslate.isChecked)
         refreshAiStats()
     }
@@ -537,7 +566,7 @@ class LyricSourceActivity : AppCompatActivity() {
         val count = translator.getCacheCount()
         val kb = translator.getCacheSizeBytes() / 1024
         tvAiCache.text = if (count > 0) "缓存：${kb}KB / ${count} 条记录" else "缓存：暂无"
-        btnAiClearCache.isEnabled = count > 0
+        btnAiClearCache.isEnabled = true
     }
 
     private fun runAiConnectivityTest() {

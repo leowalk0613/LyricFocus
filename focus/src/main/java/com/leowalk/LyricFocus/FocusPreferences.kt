@@ -478,7 +478,7 @@ object FocusPreferences {
             .apply()
     }
 
-    /** 自定义风格指令：追加到翻译/润色的系统提示词末尾，供用户定制文风 */
+    /** 自定义附加要求：追加到 AI 翻译或歌词净化的系统提示词末尾 */
     fun getAiCustomPrompt(context: Context): String {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(PREF_AI_CUSTOM_PROMPT, "")

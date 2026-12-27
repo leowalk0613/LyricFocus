@@ -49,7 +49,9 @@
 - **多歌词源**：网易云、QQ、SuperLyricApi、LyricInfo、词幕 Lyricon、本地 LRC、AI 翻译；**优先按播放器歌曲 ID 直取**（网易 / QQ / 小米），失败再标题搜索；自动源按播放器包名匹配
 - **外部歌词推送**：开启外部渲染后本 App 仅推送歌词；第三方用 Manifest meta-data 声明即可接入（见 [外部歌词接入指南](#外部歌词接入指南)）。自研配套：[Aodchange](https://github.com/leowalk0613/Aodchange)（HyperOS 3 万象息屏）、[HyperLockMusic](https://github.com/leowalk0613/HyperLockMusic)（HyperOS 4 音乐锁屏）
 - **本地 LRC**：应用内 SAF 选文件夹，支持「歌名-歌手」双向匹配、三语 LRC 同时间戳合并；专辑名优先加分、已知歌曲 ID 直绑
-- **AI 翻译**：OpenAI 兼容 `/chat/completions` API，可选覆盖已有译文，支持连通性检测
+- **AI 翻译**：OpenAI 兼容 `/chat/completions` API，目标语言与附加要求可配，可选覆盖已有译文，支持连通性检测
+- **AI 歌词净化**：独立开关，同时清理原文与译文中的演唱者 / 角色 / 声部标注、CV 与制作名单、翻译来源、水印、译文行首多余的 `/`；只删不改，特殊符号、假名注音和双语回响原样保留；程序校验纯删除结果，出现新增或改写会整份拒绝
+- **AI 缓存管理**：按歌曲、原文 / 译文、Base URL、模型、语言、附加要求和提示词版本缓存；「无需净化」的歌曲也会记录，重复播放不再请求；缓存页支持歌名 / 歌手 / 歌词内容搜索、AI 翻译 / 歌词净化 / 无需净化多选标签筛选（默认全选）、删除所选与全部删除，不提供歌词预览
 - **样式设置**：样式入口页内联通用取色 / 背景，另有焦点通知与锁屏、多行模式、万象息屏三个独立子页；开关联动互斥置灰
 - **通用样式**：歌词翻译位置互换、仅显示第一行、焦点通知背景、Monet 动态取色、通知文字取色
 - **锁屏样式 AOD**：字号、文字颜色、固定行数、对齐方式、**多行模式**（通知高度 / 行距可调；可选仅当前行显示翻译；当前行高亮+强调色；支持仅 AOD 展开多行）
@@ -383,7 +385,8 @@ adb install -r "focus/build/outputs/apk/debug/LyricFocus.v1.9.3(OS4).apk"
 | LyricInfo | `LyricInfo` | 通知栏读取 LRC（Xposed 注入） |
 | 词幕 Lyricon | `LyriconBridge` | 完整歌词+翻译（Apache 2.0） |
 | 本地 LRC | `LocalLrcLyricProvider` | SAF 选文件夹，支持三语同时间戳 LRC |
-| AI 翻译 | `AiLyricTranslator` | OpenAI 兼容 API，默认仅补全无译文 |
+| AI 翻译 / 歌词净化 | `AiLyricTranslator` / `AiLyricPurification` | OpenAI 兼容 API；翻译和净化独立开关，净化同时清理原文与译文并校验纯删除结果 |
+| AI 缓存管理 | `AiLyricCacheStore` / `AiCacheActivity` | 版本化缓存键、歌曲清单、歌词搜索、分类筛选与选择性删除 |
 
 - **ID 优先**：`PlayingSongIdResolver` 从 MediaSession / 焦点通知解析平台 ID，命中则跳过搜索
 - `auto`：按播放器包名优先匹配（网易→网易；QQ/小米→QQ），再链式回退
@@ -524,6 +527,19 @@ adb install -r "focus/build/outputs/apk/debug/LyricFocus.v1.9.3(OS4).apk"
 ---
 
 ## 版本更新
+
+### v1.9.8（OS3 / OS4 共用 Release）
+
+> ⚠️ **同一 tag `v1.9.8` 挂两个 APK**；`versionName` 仍为 `1.9.8(OS4)` / `1.9.8(OS3)`。
+
+- **新增 AI 歌词净化**：同时清理原文与译文中的演唱者 / 角色 / 声部标注、CV 与制作名单、翻译来源、水印、译文行首多余的 `/` 等非演唱内容；整行杂项会删除并保留原时间轴
+- **严格只删不改**：净化提示词保护真实唱词、特殊符号、假名注音与双语回响；程序校验每个输出必须是输入的纯删除结果，出现新增或改写就整份拒绝
+- **翻译与净化独立开关**：只开哪个就用哪个；两个都开时先净化原文和已有译文，再翻译净化后的原文
+- **净化结果缓存**：净化后有改动会缓存；确认「无需修改」的歌曲也会记录为「无需净化」，再次遇到同一首歌时跳过请求
+- **缓存管理页升级**：查看缓存歌曲信息；搜索歌名、歌手或歌词内容；「AI 翻译 / 歌词净化 / 无需净化」多选标签筛选（默认全选）；删除所选、全部删除；不提供歌词预览
+- **缓存键升级**：纳入完整原文 / 译文、Base URL、模型、目标语言、附加要求与提示词版本；清理缓存同步让运行中的内存缓存失效；旧版缓存标为「旧版」可单独删除
+- **版本号**：OS4 `1.9.8(OS4)`（versionCode 40）；OS3 `1.9.8(OS3)`（versionCode 42）
+- [完整更新日志](release-notes/release-notes-v1.9.8.md)
 
 ### v1.9.7（OS3 / OS4 共用 Release）
 
@@ -1041,4 +1057,3 @@ MIT License
 ---
 
 > 关于页面或许藏着点什么。
-
