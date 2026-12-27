@@ -238,7 +238,7 @@
 
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 翻译增强（原 AI 功能） -->
+            <!-- AI 翻译与歌词净化 -->
             <include layout="@layout/view_ai_settings" />
 
             <!-- 实时推送源不支持 AI 翻译时的说明 -->
@@ -262,7 +262,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="翻译增强"
+                        android:text="AI 翻译与歌词净化"
                         android:textAppearance="?attr/textAppearanceTitleMedium" />
 
                     <TextView
@@ -270,7 +270,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="当前源不提供完整时间轴，AI 翻译与润色不可用；切回在线源或本地 LRC 后可用"
+                        android:text="当前源不提供完整时间轴，AI 翻译与歌词净化不可用；切回在线源或本地 LRC 后可用"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 

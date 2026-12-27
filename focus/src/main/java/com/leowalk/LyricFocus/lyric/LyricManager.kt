@@ -131,9 +131,9 @@ class LyricManager(context: Context) {
         }
     }
 
-    suspend fun polishWithAi(lyricInfo: LyricInfo, title: String, artist: String): LyricInfo {
+    suspend fun purifyWithAi(lyricInfo: LyricInfo, title: String, artist: String): LyricInfo {
         return withContext(Dispatchers.IO) {
-            aiTranslator.polishIfNeeded(lyricInfo, title, artist)
+            aiTranslator.purifyIfNeeded(lyricInfo, title, artist)
         }
     }
 

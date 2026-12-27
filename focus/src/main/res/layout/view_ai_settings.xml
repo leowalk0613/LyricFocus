@@ -19,14 +19,14 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="翻译增强"
+                android:text="AI 翻译与歌词净化"
             android:textAppearance="?attr/textAppearanceTitleMedium" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="用大模型补翻译或润色歌词，需先配置 API"
+                android:text="用大模型翻译歌词或去除歌词里的非演唱内容，需先配置 API"
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -93,7 +93,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="歌词润色"
+                android:text="歌词净化"
                 android:textAppearance="?attr/textAppearanceBodyMedium" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
@@ -103,6 +103,14 @@
                 android:layout_marginStart="16dp" />
 
         </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="去除演唱者/角色标注、制作名单、翻译来源等杂项；只删不改歌词，符号原样保留"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -115,7 +123,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="启用缓存"
+                android:text="启用 AI 缓存"
                 android:textAppearance="?attr/textAppearanceBodyMedium" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
@@ -187,7 +195,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="清除缓存" />
+            android:text="缓存管理" />
 
         <View
             android:layout_width="match_parent"
@@ -297,8 +305,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="风格指令（可选）"
-                app:helperText="例如：译文偏文言、保留说唱口语、按原歌词押韵；会追加在内置规则之后">
+                android:hint="附加要求（可选）"
+                app:helperText="例如：译文行首的 / 也要去掉、保留括号里的和声；会追加在内置规则之后，翻译与净化共用">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/et_ai_custom_prompt"

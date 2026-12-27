@@ -79,6 +79,11 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".AiCacheActivity"
+            android:exported="false"
+            android:parentActivityName=".LyricSourceActivity" />
+
+        <activity
             android:name=".SecondaryPageActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />

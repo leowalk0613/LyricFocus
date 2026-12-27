@@ -13,9 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -24,8 +22,7 @@ class AiLyricTranslator(context: Context) {
 
     private val appContext = context.applicationContext
     private val client = HttpClient.aiInstance
-    private val cacheDir = File(appContext.cacheDir, "AiLyricCache").also { it.mkdirs() }
-    private val memoryCache = mutableMapOf<String, LyricInfo>()
+    private val cacheStore = AiLyricCacheStore(appContext)
     private val inFlightKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     data class ApiConfig(
@@ -52,34 +49,35 @@ class AiLyricTranslator(context: Context) {
             return lyricInfo
         }
 
-        val cacheKey = buildCacheKey(title, artist, lyricInfo, "translate")
-        memoryCache[cacheKey]?.let {
-            Log.d("LyricFocusAI", "AI translate skipped: memory cache hit title=$title")
-            return it
-        }
-        if (FocusPreferences.isAiCacheEnabled(appContext)) {
-            loadCached(cacheKey)?.let {
-                Log.d("LyricFocusAI", "AI translate skipped: disk cache hit title=$title")
-                memoryCache[cacheKey] = it
+        val cacheKey = buildCacheKey(AiLyricCacheStore.TYPE_TRANSLATE, lyricInfo, title, artist)
+        val cacheEnabled = FocusPreferences.isAiCacheEnabled(appContext)
+        if (cacheEnabled) {
+            cacheStore.load(cacheKey)?.let {
+                Log.d("LyricFocusAI", "AI translate skipped: cache hit title=$title")
                 return it
             }
         }
 
         if (!inFlightKeys.add(cacheKey)) {
             kotlinx.coroutines.delay(300)
-            return memoryCache[cacheKey] ?: lyricInfo
+            return if (cacheEnabled) cacheStore.getMemory(cacheKey) ?: lyricInfo else lyricInfo
         }
         try {
             val translated = requestTranslation(lyricInfo, title, artist)
             if (translated == null) {
-                // API call failed: clear cache entry so next attempt retries
                 Log.w("LyricFocusAI", "AI translate failed: request error or merge failed title=$title")
-                memoryCache.remove(cacheKey)
                 return lyricInfo
             }
-            memoryCache[cacheKey] = translated
-            if (FocusPreferences.isAiCacheEnabled(appContext)) {
-                saveCache(cacheKey, translated, "translate")
+            if (cacheEnabled) {
+                cacheStore.save(
+                    key = cacheKey,
+                    type = AiLyricCacheStore.TYPE_TRANSLATE,
+                    info = translated,
+                    title = title,
+                    artist = artist,
+                    model = FocusPreferences.getAiApiModel(appContext),
+                    promptVersion = TRANSLATE_PROMPT_VERSION
+                )
             }
             return translated
         } finally {
@@ -87,34 +85,45 @@ class AiLyricTranslator(context: Context) {
         }
     }
 
-    suspend fun polishIfNeeded(lyricInfo: LyricInfo, title: String, artist: String): LyricInfo {
+    suspend fun purifyIfNeeded(lyricInfo: LyricInfo, title: String, artist: String): LyricInfo {
         if (!hasConfiguredApi()) {
-            Log.d("LyricFocusAI", "AI polish skipped: API not configured")
+            Log.d("LyricFocusAI", "AI purify skipped: API not configured")
             return lyricInfo
         }
         if (!FocusPreferences.isAiPolishEnabled(appContext)) {
-            Log.d("LyricFocusAI", "AI polish skipped: disabled")
+            Log.d("LyricFocusAI", "AI purify skipped: disabled")
             return lyricInfo
         }
         if (lyricInfo.lines.isEmpty()) return lyricInfo
 
-        val cacheKey = buildCacheKey(title, artist, lyricInfo, "polish")
-        memoryCache[cacheKey]?.let { return it }
-        if (FocusPreferences.isAiCacheEnabled(appContext)) {
-            loadCached(cacheKey)?.let { memoryCache[cacheKey] = it; return it }
+        val cacheKey = buildCacheKey(AiLyricCacheStore.TYPE_PURIFY, lyricInfo, title, artist)
+        val cacheEnabled = FocusPreferences.isAiCacheEnabled(appContext)
+        if (cacheEnabled) {
+            cacheStore.load(cacheKey)?.let {
+                Log.d("LyricFocusAI", "AI purify skipped: cache hit title=$title")
+                return if (it == lyricInfo) lyricInfo else it
+            }
         }
 
         if (!inFlightKeys.add(cacheKey)) {
             kotlinx.coroutines.delay(300)
-            return memoryCache[cacheKey] ?: lyricInfo
+            return if (cacheEnabled) cacheStore.getMemory(cacheKey) ?: lyricInfo else lyricInfo
         }
         try {
-            val polished = requestPolishing(lyricInfo, title, artist) ?: return lyricInfo
-            memoryCache[cacheKey] = polished
-            if (FocusPreferences.isAiCacheEnabled(appContext)) {
-                saveCache(cacheKey, polished, "polish")
+            val decision = requestPurification(lyricInfo, title, artist) ?: return lyricInfo
+            if (cacheEnabled) {
+                cacheStore.save(
+                    key = cacheKey,
+                    type = AiLyricCacheStore.TYPE_PURIFY,
+                    info = decision.info,
+                    title = title,
+                    artist = artist,
+                    model = FocusPreferences.getAiApiModel(appContext),
+                    promptVersion = AiLyricPurification.PROMPT_VERSION,
+                    changed = decision.changed
+                )
             }
-            return polished
+            return if (decision.changed) decision.info else lyricInfo
         } finally {
             inFlightKeys.remove(cacheKey)
         }
@@ -254,12 +263,12 @@ class AiLyricTranslator(context: Context) {
         }
     }
 
-    private suspend fun requestPolishing(
+    private suspend fun requestPurification(
         lyricInfo: LyricInfo,
         title: String,
         artist: String
-    ): LyricInfo? {
-        val payload = buildPolishPayload(lyricInfo, title, artist)
+    ): AiLyricPurification.Decision? {
+        val payload = buildPurificationPayload(lyricInfo, title, artist)
         val request = Request.Builder()
             .url(resolveChatCompletionsUrl(FocusPreferences.getAiApiBaseUrl(appContext)))
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
@@ -270,7 +279,7 @@ class AiLyricTranslator(context: Context) {
 
         executeCancellable(request).use { response ->
             if (!response.isSuccessful) {
-                Log.w("LyricFocusAI", "AI polish HTTP ${response.code}: ${response.body?.string()?.take(200)}")
+                Log.w("LyricFocusAI", "AI purify HTTP ${response.code}: ${response.body?.string()?.take(200)}")
                 return null
             }
             val body = response.body?.string() ?: return null
@@ -281,7 +290,7 @@ class AiLyricTranslator(context: Context) {
                 ?.optJSONObject("message")
                 ?.optString("content")
                 ?.trim()
-                ?: return null.also { Log.w("LyricFocusAI", "AI polish: empty response content") }
+                ?: return null.also { Log.w("LyricFocusAI", "AI purify: empty response content") }
             val usage = json.optJSONObject("usage")
             if (usage != null) {
                 val totalTokens = usage.optLong("total_tokens", 0)
@@ -289,62 +298,81 @@ class AiLyricTranslator(context: Context) {
                     FocusPreferences.addAiTokens(appContext, totalTokens)
                 }
             }
-            val result = mergePolishing(lyricInfo, content)
-            if (result == null) Log.w("LyricFocusAI", "AI polish: mergePolishing returned null")
+            val finishReason = json.optJSONArray("choices")
+                ?.optJSONObject(0)?.optString("finish_reason").orEmpty()
+            val rows = parsePurificationResponse(content, lyricInfo.lines.size)
+            if (rows == null) {
+                Log.w(
+                    "LyricFocusAI",
+                    "AI purify: invalid response finish=$finishReason raw=${content.take(240)}"
+                )
+                return null
+            }
+            val result = AiLyricPurification.apply(lyricInfo, rows)
+            if (result == null) {
+                Log.w("LyricFocusAI", "AI purify: rejected non-deletion-only or empty result title=$title")
+            } else {
+                Log.i(
+                    "LyricFocusAI",
+                    "AI purify ok: changed=${result.changed} " +
+                        "${lyricInfo.lines.size} -> ${result.info.lines.size} lines title=$title"
+                )
+            }
             return result
         }
     }
 
-    private fun mergePolishing(original: LyricInfo, rawOutput: String): LyricInfo? {
-        val polishedLrc = extractFinalBlock(rawOutput) ?: rawOutput
-        val polishedLines = LrcParser.parse(polishedLrc).lines
-        if (polishedLines.isEmpty()) return null
-
-        val merged = original.lines.mapIndexed { index, line ->
-            val polishedText = when {
-                polishedLines.size == original.lines.size ->
-                    polishedLines[index].text
-                else -> findClosestLine(line.time, polishedLines)?.text
+    private fun parsePurificationResponse(
+        rawOutput: String,
+        lineCount: Int
+    ): List<AiLyricPurification.CleanedLine>? {
+        val start = rawOutput.indexOf('{')
+        val end = rawOutput.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return try {
+            val root = JSONObject(rawOutput.substring(start, end + 1))
+            val lines = root.optJSONArray("lines") ?: return null
+            if (lines.length() != lineCount) return null
+            val rows = ArrayList<AiLyricPurification.CleanedLine>(lineCount)
+            for (index in 0 until lineCount) {
+                val obj = lines.optJSONObject(index) ?: return null
+                if (obj.optInt("i", -1) != index) return null
+                if (!obj.has("original") || !obj.has("translation")) return null
+                val original = if (obj.isNull("original")) "" else obj.optString("original")
+                val translation = if (obj.isNull("translation")) "" else obj.optString("translation")
+                rows.add(AiLyricPurification.CleanedLine(original, translation))
             }
-            val cleaned = polishedText?.takeIf { it.isNotBlank() && it != line.text }
-            line.copy(polished = cleaned)
+            rows
+        } catch (e: Exception) {
+            Log.w("LyricFocusAI", "AI purify JSON parse error: ${e.message}")
+            null
         }
-        if (merged.none { it.polished != null }) return null
-        return original.copy(
-            lines = merged,
-            source = "${original.source} + AI润色"
-        )
     }
 
-    private fun buildPolishPayload(
+    private fun buildPurificationPayload(
         lyricInfo: LyricInfo,
         title: String,
         artist: String
     ): JSONObject {
-        val systemPrompt = withCustomInstruction(
-            """
-            你是歌词润色助手。请对提供的 LRC 歌词进行格式统一和语言润色：
-            1. 严格保留原有时间轴标签 [mm:ss.xx]
-            2. 统一标点符号（中文歌词用中文标点，外语歌词保留原标点）
-            3. 修正明显的错别字或语法错误（但不要改变歌词原意）
-            4. 删除歌词开头的歌曲名/歌手名/作词作曲信息
-            5. 不要省略任何一行，不要合并行
-            6. 最终结果放在 [FINAL] 与 [/FINAL] 之间，且仍为完整 LRC 文本
-            """.trimIndent()
-        )
-
-        val userPrompt = buildString {
-            append("歌曲：").append(title)
-            if (artist.isNotBlank()) {
-                append(" - ").append(artist)
-            }
-            append('\n')
-            append(lyricInfo.toLrcText())
+        val systemPrompt = withCustomInstruction(AiLyricPurification.SYSTEM_PROMPT)
+        val lines = JSONArray()
+        lyricInfo.lines.forEachIndexed { index, line ->
+            lines.put(JSONObject().apply {
+                put("i", index)
+                put("original", line.text)
+                put("translation", line.translation.orEmpty())
+            })
+        }
+        val input = JSONObject().apply {
+            put("title", title)
+            put("artist", artist)
+            put("source", lyricInfo.source)
+            put("lines", lines)
         }
 
         return JSONObject().apply {
             put("model", FocusPreferences.getAiApiModel(appContext))
-            put("temperature", 0.2)
+            put("temperature", 0)
             put("messages", JSONArray().apply {
                 put(JSONObject().apply {
                     put("role", "system")
@@ -352,7 +380,7 @@ class AiLyricTranslator(context: Context) {
                 })
                 put(JSONObject().apply {
                     put("role", "user")
-                    put("content", userPrompt)
+                    put("content", input.toString())
                 })
             })
         }
@@ -373,6 +401,7 @@ class AiLyricTranslator(context: Context) {
             3. 不要省略任何一行，不要合并行
             4. 若原文已是$targetLang，则原样返回
             5. 最终译文放在 [FINAL] 与 [/FINAL] 之间，且仍为完整 LRC 文本
+            6. 原文里的演唱者/角色标注、括号、符号、大小写和特殊写法必须原样保留，只翻译歌词文字本身，不要顺便净化或改写原文格式
             """.trimIndent()
         )
 
@@ -402,7 +431,7 @@ class AiLyricTranslator(context: Context) {
     }
 
     /**
-     * 把用户自定义的「风格指令」追加到系统提示词末尾。
+     * 把用户自定义的额外要求追加到系统提示词末尾。
      * 只做追加，不覆盖内置的格式约束，避免用户指令破坏 LRC 输出规则导致解析失败。
      */
     private fun withCustomInstruction(basePrompt: String): String {
@@ -410,7 +439,7 @@ class AiLyricTranslator(context: Context) {
         if (custom.isBlank()) return basePrompt
         return buildString {
             append(basePrompt)
-            append("\n\n额外风格要求（在不违反以上规则的前提下优先遵守）：\n")
+            append("\n\n额外要求（在不违反以上规则的前提下优先遵守）：\n")
             append(custom)
         }
     }
@@ -456,25 +485,42 @@ class AiLyricTranslator(context: Context) {
     }
 
     /**
-     * 缓存身份只认「这首歌 + 翻译还是润色 + 目标语言」：
-     * 换模型、换 Base URL、改风格指令、开关强制翻译都不该让同一首歌重翻一遍。
-     * 目标语言仍然区分，避免切了语言还拿到旧语言的译文；
-     * 想彻底刷新某首歌的风格，用「清除缓存」按钮。
+     * 缓存必须能反映「输入歌词 + 模型 + 指令」：改了净化提示词、模型或额外要求后
+     * 应重新请求，而不是拿旧结果冒充新风格；输入歌词、译文变化也会生成新 key。
      */
     private fun buildCacheKey(
-        title: String,
-        artist: String,
+        type: String,
         lyricInfo: LyricInfo,
-        type: String
+        title: String,
+        artist: String
     ): String {
-        return listOf(
-            type,
-            title,
-            artist,
-            FocusPreferences.getAiTargetLanguage(appContext),
-            lyricInfo.lines.size.toString(),
-            lyricInfo.lines.firstOrNull()?.text.orEmpty()
-        ).joinToString("|")
+        val inputFingerprint = buildString {
+            append("type=").append(type).append('\n')
+            append("title=").append(title).append('\n')
+            append("artist=").append(artist).append('\n')
+            append("source=").append(lyricInfo.source).append('\n')
+            append("offset=").append(lyricInfo.offset).append('\n')
+            lyricInfo.lines.forEachIndexed { index, line ->
+                append(index).append('\u001f')
+                append(line.time).append('\u001f')
+                append(line.text).append('\u001f')
+                append(line.translation.orEmpty()).append('\u001f')
+                append(line.reading.orEmpty()).append('\n')
+            }
+        }
+        val parts = ArrayList<String>()
+        parts.add(type)
+        parts.add(sha256Hex(inputFingerprint))
+        parts.add(FocusPreferences.getAiApiBaseUrl(appContext).trim().trimEnd('/'))
+        parts.add(FocusPreferences.getAiApiModel(appContext).trim())
+        parts.add(sha256Hex(FocusPreferences.getAiCustomPrompt(appContext).trim()))
+        if (type == AiLyricCacheStore.TYPE_TRANSLATE) {
+            parts.add(FocusPreferences.getAiTargetLanguage(appContext).trim())
+            parts.add(TRANSLATE_PROMPT_VERSION)
+        } else {
+            parts.add(AiLyricPurification.PROMPT_VERSION)
+        }
+        return parts.joinToString("|")
     }
 
     private fun resolveChatCompletionsUrl(baseUrl: String): String {
@@ -498,94 +544,19 @@ class AiLyricTranslator(context: Context) {
         }
     }
 
-    private fun loadCached(key: String): LyricInfo? {
-        val file = File(cacheDir, sha256(key))
-        if (!file.exists()) return null
-        return try {
-            val json = JSONObject(file.readText())
-            val data = json.getJSONObject("data")
-            val linesArray = data.getJSONArray("lines")
-            val lines = (0 until linesArray.length()).map {
-                val obj = linesArray.getJSONObject(it)
-                LyricLine(
-                    time = obj.getLong("time"),
-                    text = obj.getString("text"),
-                    translation = obj.optString("translation").takeIf { it.isNotBlank() },
-                    polished = obj.optString("polished").takeIf { it.isNotBlank() },
-                    reading = obj.optString("reading").takeIf { it.isNotBlank() }
-                )
-            }
-            LyricInfo(
-                title = data.optString("title"),
-                artist = data.optString("artist"),
-                album = data.optString("album"),
-                offset = data.optLong("offset"),
-                lines = lines,
-                source = data.optString("source")
-            )
-        } catch (e: Exception) {
-            Log.w("LyricFocusAI", "Cache read error: ${e.message}")
-            file.delete()
-            null
-        }
-    }
+    fun getCacheSizeBytes(): Long = cacheStore.getCacheSizeBytes()
 
-    private fun saveCache(key: String, lyricInfo: LyricInfo, type: String) {
-        try {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val json = JSONObject().apply {
-                put("key", key)
-                put("type", type)
-                put("timestamp", System.currentTimeMillis())
-                put("data", JSONObject().apply {
-                    put("title", lyricInfo.title)
-                    put("artist", lyricInfo.artist)
-                    put("album", lyricInfo.album)
-                    put("offset", lyricInfo.offset)
-                    put("source", lyricInfo.source)
-                    put("lines", JSONArray().apply {
-                        for (line in lyricInfo.lines) {
-                            put(JSONObject().apply {
-                                put("time", line.time)
-                                put("text", line.text)
-                                line.translation?.takeIf { it.isNotBlank() }?.let { put("translation", it) }
-                                line.polished?.takeIf { it.isNotBlank() }?.let { put("polished", it) }
-                                line.reading?.takeIf { it.isNotBlank() }?.let { put("reading", it) }
-                            })
-                        }
-                    })
-                })
-            }
-            val file = File(cacheDir, sha256(key))
-            file.writeText(json.toString())
-            Log.d("LyricFocusAI", "Cache saved: $type ($key) -> ${file.name} (${file.length()} bytes)")
-        } catch (e: Exception) {
-            Log.w("LyricFocusAI", "Cache write error: ${e.message}")
-        }
-    }
-
-    fun getCacheSizeBytes(): Long {
-        return cacheDir.listFiles()?.sumOf { it.length() } ?: 0L
-    }
-
-    fun getCacheCount(): Int {
-        return cacheDir.listFiles()?.size ?: 0
-    }
+    fun getCacheCount(): Int = cacheStore.getCacheCount()
 
     fun clearCache() {
-        cacheDir.listFiles()?.forEach { it.delete() }
-        memoryCache.clear()
+        cacheStore.clearAll()
         FocusPreferences.setAiCacheSizeBytes(appContext, 0L)
-    }
-
-    private fun sha256(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        return digest.digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val FINAL_BLOCK = Regex("""\[FINAL\](.*?)\[/FINAL\]""", RegexOption.DOT_MATCHES_ALL)
+        private const val TRANSLATE_PROMPT_VERSION = "translate-v1"
     }
 }
 

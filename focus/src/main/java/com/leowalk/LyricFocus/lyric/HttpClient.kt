@@ -11,7 +11,7 @@ object HttpClient {
     }
 
     /**
-     * AI 翻译/润色：整首歌词一次性发送，长歌输出动辄 20~60 秒，
+     * AI 翻译/歌词净化：整首歌词一次性发送，长歌输出动辄 20~60 秒，
      * 用 10 秒读超时必然超时失败，这里单独放宽。
      */
     val aiInstance: OkHttpClient by lazy {
